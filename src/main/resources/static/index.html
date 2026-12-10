@@ -33,8 +33,12 @@
           <li>Pick an IC from a socket's dropdown.</li>
           <li>Click a terminal, then another, to connect a wire.</li>
           <li>Click a wire to delete it. <kbd>Esc</kbd> cancels.</li>
-          <li>Power the chip: wire pin 14 to <b>+5V</b> and pin 7 to <b>GND</b>.</li>
+          <li>Power the chip: 14-pin ICs usually use pin 14 for <b>+5V</b> and pin 7 for <b>GND</b>,
+              16-pin ICs pin 16 and pin 8. The exceptions are 7483 (5 / 12) and 7476 (5 / 13).
+              The warnings panel tells you the right pins.</li>
           <li>Click a switch to toggle it.</li>
+          <li>Flip-flops and registers: use a switch as the clock. Turn it ON then OFF for
+              one clock pulse.</li>
         </ul>
         <h2>Terminal colours</h2>
         <ul class="legend">

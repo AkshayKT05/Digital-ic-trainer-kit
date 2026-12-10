@@ -42,7 +42,7 @@ public class SimulationController {
     @PostMapping("/simulate")
     public SimulateResponse simulate(@RequestBody SimulateRequest request) {
         SimulationResult result = simulator.simulate(
-                request.sockets(), request.switches(), request.wires());
-        return new SimulateResponse(result.levels(), result.warnings());
+                request.sockets(), request.switches(), request.wires(), request.chipState());
+        return new SimulateResponse(result.levels(), result.warnings(), result.chipState());
     }
 }

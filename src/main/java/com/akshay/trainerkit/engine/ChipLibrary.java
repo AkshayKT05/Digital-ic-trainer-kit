@@ -5,7 +5,16 @@ import com.akshay.trainerkit.engine.chips.IC7402;
 import com.akshay.trainerkit.engine.chips.IC7404;
 import com.akshay.trainerkit.engine.chips.IC7408;
 import com.akshay.trainerkit.engine.chips.IC7432;
+import com.akshay.trainerkit.engine.chips.IC7474;
+import com.akshay.trainerkit.engine.chips.IC7476;
+import com.akshay.trainerkit.engine.chips.IC7483;
 import com.akshay.trainerkit.engine.chips.IC7486;
+import com.akshay.trainerkit.engine.chips.IC7495;
+import com.akshay.trainerkit.engine.chips.IC74138;
+import com.akshay.trainerkit.engine.chips.IC74139;
+import com.akshay.trainerkit.engine.chips.IC74151;
+import com.akshay.trainerkit.engine.chips.IC74153;
+import com.akshay.trainerkit.engine.chips.IC74194;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -37,6 +46,19 @@ public class ChipLibrary {
         library.register(IC7408::new);
         library.register(IC7432::new);
         library.register(IC7486::new);
+        // Arithmetic
+        library.register(IC7483::new);
+        // Multiplexers and decoders
+        library.register(IC74151::new);
+        library.register(IC74153::new);
+        library.register(IC74138::new);
+        library.register(IC74139::new);
+        // Flip-flops (sequential: they remember, see SequentialChip)
+        library.register(IC7474::new);
+        library.register(IC7476::new);
+        // Shift registers
+        library.register(IC7495::new);
+        library.register(IC74194::new);
         return library;
     }
 

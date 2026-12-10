@@ -31,6 +31,7 @@ const state = {
   sockets: { S1: null, S2: null, S3: null, S4: null }, // socket -> chip id or null
   switches: new Array(SWITCH_COUNT).fill(false),        // index 0 = IN1
   wires: [],                                            // { a: 'IN1', b: 'S1.P1', colour: '#e53935' }
+  chipState: {},                                        // socket -> flip-flop memory from the server
 };
 
 let nextColourIndex = 0;
@@ -199,6 +200,7 @@ function drawSocket(socket, index) {
   select.className = 'socket-select';
   select.addEventListener('change', () => {
     state.sockets[socket] = select.value || null;
+    delete state.chipState[socket]; // a new chip starts with empty memory
     updateChipGraphic(socket);
     simulate();
   });
@@ -364,17 +366,27 @@ function onMouseMove(event) {
 
 // ---------- 5. Talking to the server ----------
 
-// Every simulate() call gets a number. If an older reply arrives after a newer one,
-// we ignore it, so a slow reply can never overwrite a fresh result.
-let latestRequest = 0;
+// Requests are sent one at a time, in order, through a queue (a chain of promises).
+// Order matters for flip-flops: each request must carry the chipState (memory) returned
+// by the previous one. If two requests overlapped, both would carry the same old memory,
+// and a quick clock ON/OFF could be lost.
+let simulationQueue = Promise.resolve();
 
-async function simulate() {
-  const requestNumber = ++latestRequest;
-  const body = {
-    sockets: state.sockets,
-    switches: state.switches,
+function simulate() {
+  // Take a snapshot of the board NOW, so every click is simulated even if the user
+  // clicks again before the server answers (each clock toggle is an edge).
+  const board = {
+    sockets: { ...state.sockets },
+    switches: [...state.switches],
     wires: state.wires.map((w) => [w.a, w.b]),
   };
+  simulationQueue = simulationQueue.then(() => runSimulation(board));
+  return simulationQueue;
+}
+
+async function runSimulation(board) {
+  // chipState is read here, not in simulate(), so it is the reply to the previous request.
+  const body = { ...board, chipState: state.chipState };
   try {
     const response = await fetch('/api/simulate', {
       method: 'POST',
@@ -385,12 +397,11 @@ async function simulate() {
       throw new Error(`server replied ${response.status}`);
     }
     const result = await response.json();
-    if (requestNumber !== latestRequest) {
-      return; // a newer request is on its way
-    }
+    state.chipState = result.chipState || {};
     showLevels(result.levels);
     showWarnings(result.warnings);
   } catch (error) {
+    // Catch everything, otherwise one failure would break the queue for good.
     showWarnings([`Cannot reach the simulator (${error.message}). Is the server running?`]);
   }
 }
@@ -466,8 +477,9 @@ function saveBoard() {
 //   - The hidden <input id="file-load" type="file"> is already in index.html.
 //     Call fileInput.click() here, and listen for its 'change' event.
 //   - await file.text() gives you the contents; JSON.parse() turns it into an object.
-//   - Copy sockets / switches / wires into `state` (check they look valid first!),
-//     set each socketSelects[s].value, then call renderSwitch(i) for every switch,
+//   - Copy sockets / switches / wires into `state` (check they look valid first!).
+//     Set state.chipState to the saved one, or to {} if the file has none.
+//     Then set each socketSelects[s].value, then call renderSwitch(i) for every switch,
 //     updateChipGraphic(s) for every socket, renderWires() and simulate().
 function loadBoard() {
   alert('Load is not implemented yet. See the TODO in app.js.');

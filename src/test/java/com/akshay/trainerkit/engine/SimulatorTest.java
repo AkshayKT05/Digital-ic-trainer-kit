@@ -139,4 +139,94 @@ class SimulatorTest {
         SimulationResult result = simulator.simulate(sockets("9999"), switchesOn(), wires);
         assertEquals(3, result.warnings().size(), result.warnings().toString());
     }
+
+    // ---- sequential chips (flip-flops) ------------------------------------------------
+
+    /**
+     * Plays the browser's role for sequential circuits: it keeps the chipState of the last
+     * result and sends it back with the next simulation, so flip-flops remember.
+     */
+    private class Bench {
+        private final Map<String, String> sockets;
+        private final List<List<String>> wires;
+        private Map<String, ChipState> chipState = null;
+
+        Bench(Map<String, String> sockets, List<List<String>> wires) {
+            this.sockets = sockets;
+            this.wires = wires;
+        }
+
+        SimulationResult step(int... switchesOn) {
+            SimulationResult result = simulator.simulate(sockets, switchesOn(switchesOn), wires, chipState);
+            chipState = result.chipState();
+            return result;
+        }
+    }
+
+    @Test
+    void dFlipFlopRemembersBetweenRequests() {
+        // 7474: IN1 → D1 (pin 2), IN2 → CLK1 (pin 3), Q1 (pin 5) → OUT1
+        List<List<String>> wires = poweredS1();
+        wires.add(wire("IN1", "S1.P2"));
+        wires.add(wire("IN2", "S1.P3"));
+        wires.add(wire("S1.P5", "OUT1"));
+        Bench bench = new Bench(sockets("7474"), wires);
+
+        assertEquals(Level.LOW, bench.step().levels().get("OUT1"));
+        assertEquals(Level.LOW, bench.step(1).levels().get("OUT1"), "D alone does nothing");
+        assertEquals(Level.HIGH, bench.step(1, 2).levels().get("OUT1"), "rising clock stores D");
+        assertEquals(Level.HIGH, bench.step().levels().get("OUT1"), "Q is remembered");
+
+        // Without the saved state, a fresh flip-flop starts at 0 again.
+        assertEquals(Level.LOW, simulator.simulate(sockets("7474"), switchesOn(), wires)
+                .levels().get("OUT1"));
+    }
+
+    @Test
+    void sharedClockMakesFlipFlopsSwitchTogether() {
+        // Two D flip-flops in a chain with one clock: a 2-bit shift register.
+        // IN1 → D1, IN2 → both clocks, Q1 → D2, Q1 → OUT1, Q2 → OUT2.
+        List<List<String>> wires = poweredS1();
+        wires.add(wire("IN1", "S1.P2"));
+        wires.add(wire("IN2", "S1.P3"));
+        wires.add(wire("IN2", "S1.P11"));
+        wires.add(wire("S1.P5", "S1.P12"));
+        wires.add(wire("S1.P5", "OUT1"));
+        wires.add(wire("S1.P9", "OUT2"));
+        Bench bench = new Bench(sockets("7474"), wires);
+
+        bench.step(1);
+        SimulationResult first = bench.step(1, 2);    // clock 1
+        assertEquals(Level.HIGH, first.levels().get("OUT1"));
+        assertEquals(Level.LOW, first.levels().get("OUT2"), "Q2 must take the OLD Q1");
+
+        bench.step(1);
+        SimulationResult second = bench.step(1, 2);   // clock 2
+        assertEquals(Level.HIGH, second.levels().get("OUT2"));
+    }
+
+    @Test
+    void jkFlipFlopsMakeARippleCounter() {
+        // 7476 (Vcc = 5, GND = 13). J and K float = 1, so both flip-flops toggle.
+        // IN1 → CLK1 (pin 1). Q1 (pin 15) → CLK2 (pin 6). Q1 → OUT1, Q2 (pin 11) → OUT2.
+        List<List<String>> wires = new ArrayList<>();
+        wires.add(wire("S1.P5", "S1.VCC"));
+        wires.add(wire("S1.P13", "S1.GND"));
+        wires.add(wire("IN1", "S1.P1"));
+        wires.add(wire("S1.P15", "S1.P6"));
+        wires.add(wire("S1.P15", "OUT1"));
+        wires.add(wire("S1.P11", "OUT2"));
+        Bench bench = new Bench(sockets("7476"), wires);
+        bench.step();
+
+        int[] expectedCount = {1, 2, 3, 0, 1};
+        for (int expected : expectedCount) {
+            bench.step(1);                            // clock HIGH
+            SimulationResult result = bench.step();   // clock LOW: falling edge
+            int count = (result.levels().get("OUT1") == Level.HIGH ? 1 : 0)
+                    + (result.levels().get("OUT2") == Level.HIGH ? 2 : 0);
+            assertEquals(expected, count);
+            assertTrue(result.warnings().isEmpty(), result.warnings().toString());
+        }
+    }
 }

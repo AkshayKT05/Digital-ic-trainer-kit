@@ -2,6 +2,7 @@ package com.akshay.trainerkit.engine.chips;
 
 import com.akshay.trainerkit.engine.Chip;
 import com.akshay.trainerkit.engine.Level;
+import com.akshay.trainerkit.engine.SequentialChip;
 
 import java.util.Arrays;
 import java.util.Map;
@@ -42,5 +43,21 @@ final class ChipTestSupport {
                                 + " with inputs " + inputs[row][0] + "," + inputs[row][1]);
             }
         }
+    }
+
+    /**
+     * Sets a clock pin and lets a sequential chip react, like the simulator does after
+     * the circuit has settled. Call it with LOW then HIGH for a rising edge.
+     */
+    static void setClock(SequentialChip chip, Level[] pins, int clockPin, Level level) {
+        pins[clockPin] = level;
+        chip.update(pins);
+    }
+
+    /** A full clock pulse LOW → HIGH → LOW, so the chip sees both a rising and a falling edge. */
+    static void pulse(SequentialChip chip, Level[] pins, int clockPin) {
+        setClock(chip, pins, clockPin, Level.LOW);
+        setClock(chip, pins, clockPin, Level.HIGH);
+        setClock(chip, pins, clockPin, Level.LOW);
     }
 }

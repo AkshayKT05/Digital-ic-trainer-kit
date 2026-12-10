@@ -44,4 +44,27 @@ class SimulationControllerTest {
                 .andExpect(jsonPath("$.levels['S1.P3']").value("HIGH"))
                 .andExpect(jsonPath("$.warnings").isEmpty());
     }
+
+    @Test
+    void returnsFlipFlopMemoryAndAcceptsItBack() throws Exception {
+        // D1 = 1 and the clock is HIGH, and the saved state says the clock was LOW:
+        // that is a rising edge, so Q1 must become 1.
+        String body = """
+                {
+                  "sockets": {"S1": "7474"},
+                  "switches": [true, true],
+                  "wires": [["S1.P14", "S1.VCC"], ["S1.P7", "S1.GND"],
+                            ["IN1", "S1.P2"], ["IN2", "S1.P3"], ["S1.P5", "OUT1"]],
+                  "chipState": {"S1": {"chipId": "7474",
+                                       "memory": {"Q1": false, "Q2": false},
+                                       "lastClock": {"3": false, "11": true}}}
+                }
+                """;
+        mvc.perform(post("/api/simulate").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.levels.OUT1").value("HIGH"))
+                .andExpect(jsonPath("$.chipState.S1.chipId").value("7474"))
+                .andExpect(jsonPath("$.chipState.S1.memory.Q1").value(true))
+                .andExpect(jsonPath("$.chipState.S1.lastClock['3']").value(true));
+    }
 }
