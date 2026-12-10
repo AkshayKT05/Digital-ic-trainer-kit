@@ -15,7 +15,7 @@ Reference photo of the real kit: `WhatsApp Image 2026-12-10 at 2.09.58 PM.jpeg` 
 ## Tech stack (decided)
 | Layer | Choice |
 |---|---|
-| Backend / simulation engine | **Java 17+, Spring Boot 3.x, Maven** (include the Maven wrapper `mvnw` / `mvnw.cmd` so only a JDK is needed) |
+| Backend / simulation engine | **Java 17+, Spring Boot 3.5.0, Maven** (Maven wrapper `mvnw` / `mvnw.cmd` is included so only a JDK is needed) |
 | Frontend board | Plain **HTML + CSS + JavaScript + SVG**, served as static files by Spring Boot from `src/main/resources/static/`. No npm/build step for now. |
 | Tests | JUnit 5 (`spring-boot-starter-test`) |
 
@@ -25,31 +25,40 @@ mvnw.cmd spring-boot:run      # start the app → http://localhost:8080
 mvnw.cmd test                 # run tests
 ```
 
-## Suggested project layout
+## Project layout (as built in step 1)
 ```
 pom.xml
-mvnw, mvnw.cmd, .mvn/
+mvnw, mvnw.cmd, .mvn/wrapper/   // wrapper of type "bin": maven-wrapper.jar MUST stay committed
+.gitignore, .gitattributes      // mvnw keeps LF endings, *.cmd keeps CRLF
 src/main/java/com/akshay/trainerkit/
   TrainerKitApplication.java
-  engine/
-    Level.java            // enum LOW, HIGH, FLOAT, CONFLICT
-    Chip.java             // abstract: id, name, pinCount, vccPin, gndPin, outputPins, evaluate(...)
-    QuadGateChip.java     // helper for 4-gate 2-input chips (7400/02/08/32/86)
-    chips/IC7400.java ... // one class per IC
-    ChipLibrary.java      // registry: id -> Chip factory, list for the UI
-    Simulator.java        // nets + propagation loop
+  engine/                       // pure Java, no Spring imports
+    Level.java            // enum LOW, HIGH, FLOAT, CONFLICT; readsAsHighTtl() = TTL rule
+    Chip.java             // abstract: id, name, pinCount, vccPin, gndPin, getOutputPins(), evaluate(Level[] pins)
+    QuadGateChip.java     // 4-gate 2-input chips; STANDARD_LAYOUT and NOR_7402_LAYOUT
+    chips/IC7400, IC7402, IC7404, IC7408, IC7432, IC7486
+    ChipLibrary.java      // id -> Supplier<Chip> (one new instance per socket); standard() registers all ICs
+    Terminals.java        // all terminal IDs + terminalForChipPin() (the ONLY pin→terminal mapping)
+    UnionFind.java        // nets
+    Simulator.java        // nets, drivers, propagation loop, warnings
+    SimulationResult.java // record(levels, warnings)
   api/
-    SimulationController.java  // REST endpoints
-    dto/ (Java records)
+    SimulationController.java  // GET /api/chips, POST /api/simulate
+    dto/ChipInfo, SimulateRequest, SimulateResponse (records)
 src/main/resources/static/
-  index.html, style.css, app.js
-src/test/java/... // one truth-table test per IC
+  index.html, style.css, app.js  // app.js is an ES module, sections numbered 1–7
+src/test/java/com/akshay/trainerkit/
+  engine/chips/IC74xxTest + ChipTestSupport  // one truth-table test per IC
+  engine/SimulatorTest                       // power, float, conflict, chaining, oscillation, bad input
+  api/SimulationControllerTest               // JSON shape via MockMvc
 ```
+
+To add a new IC: write the class in `engine/chips/`, add one line to `ChipLibrary.standard()`, add a truth-table test. The frontend picks it up automatically from `/api/chips`.
 
 ## The real kit (what the board must contain)
 - **Digital Input**: 16 toggle switches, each with a terminal and an indicator LED.
 - **Digital O/P**: 16 terminals, each with a red LED.
-- **4 ZIF IC sockets**: each has 16 numbered terminals (1–8 on one row, 9–16 on the other, laid out like a DIP: pin 1 bottom-left, counting anticlockwise) plus its own **+5V** and **GND** terminal.
+- **4 ZIF IC sockets**: each has 16 numbered terminals (1–8 on one row, 9–16 on the other, counting anticlockwise like a DIP) plus its own **+5V** and **GND** terminal. As drawn (copied from the photo): top row reads 8…1 left to right, bottom row 9…16, GND on the left, +5V on the right, chip notch on the right (pin-1 side).
 - **Manual clock**: HIGH and LOW pulse buttons (debounced single pulse).
 - **Pulse generator**: HIGH/LOW outputs.
 - **Clock generator**: frequency knob and a LOW/HIGH range switch.
@@ -94,12 +103,22 @@ Always double-check against the datasheet. Every IC must have a truth-table unit
 - Buttons: Clear wires, Save (download the board as JSON), Load (upload JSON).
 
 ## Roadmap
-1. **Skeleton**: pom + wrapper, app class, `Level`, `Chip`, `Simulator`, the 6 gate ICs with tests, `/api/chips` and `/api/simulate`, and a board with switches, 4 sockets, LEDs and click-to-wire. ← start here
-2. Save/load, warnings panel, undo, a simple wiring check.
+1. ✅ **Skeleton** (done 2026-12-10): pom + wrapper, app class, `Level`, `Chip`, `Simulator`, the 6 gate ICs with tests, `/api/chips` and `/api/simulate`, and a board with switches, 4 sockets, LEDs and click-to-wire. 18 tests pass.
+2. Save/load, warnings panel, undo, a simple wiring check. ← next. A basic warnings panel and "Clear wires" already exist; **Save/Load are TODO stubs in `app.js` for Akshay to write** (hints are in the comments). Don't implement them unless he asks.
 3. Clocks (manual, pulse, generator with frequency) and sequential ICs: 7474, 7476, then 7490 and 7493 counters.
 4. 7-segment displays (BCD input; add a 7447 decoder IC).
 5. Extras: automatic truth table, preset lab experiments (half adder, full adder, mux, counters).
 6. Later: phone support (PWA, or move the engine to the client) and packaging.
+
+## Known issues and gotchas
+- **Apostrophe in the folder path** ("Akshay's stuff") breaks the default "only-script" `mvnw.cmd`. That's why the wrapper is the `bin` type (`mvn -N wrapper:wrapper -Dtype=bin`). Don't regenerate it with the default type.
+- **Synchronous updates**: all chips are evaluated at once from the previous net levels. A cross-coupled NAND/NOR latch (SR latch) can therefore flip back and forth and trigger the "oscillating" warning instead of settling. Fix before phase 3/5 (e.g. evaluate one gate at a time and update nets immediately).
+- Click-wiring was only checked by rendering the page, not by an automated click test.
+- The `Mockito is currently self-attaching` / dynamic agent warnings during `mvnw.cmd test` are harmless noise from `spring-boot-starter-test`.
+
+## Git / GitHub
+- Remote: https://github.com/AkshayKT05/Digital-ic-trainer-kit (branch `main`).
+- Commit or push only when Akshay asks. Run `mvnw.cmd test` before committing.
 
 ## Conventions
 - Java: one public class per file, `camelCase` methods, `PascalCase` classes, Javadoc on public engine classes. No Lombok (keep it explicit for learning).
