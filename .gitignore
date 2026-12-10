@@ -1,0 +1,13 @@
+# Maven build output
+target/
+
+# Note: .mvn/wrapper/maven-wrapper.jar must be committed; mvnw.cmd needs it.
+
+# IDE / editor files
+.vscode/
+.idea/
+*.iml
+
+# OS clutter
+Thumbs.db
+.DS_Store

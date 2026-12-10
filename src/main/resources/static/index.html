@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Digital IC Trainer Kit — Simulator</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="toolbar">
+    <h1>Digital IC Trainer Kit</h1>
+    <button id="btn-clear" type="button">Clear wires</button>
+    <!-- Save / Load are roadmap step 2: see the TODOs in app.js. -->
+    <button id="btn-save" type="button">Save</button>
+    <button id="btn-load" type="button">Load</button>
+    <input id="file-load" type="file" accept="application/json" hidden>
+    <span id="status" class="status"></span>
+  </header>
+
+  <main class="layout">
+    <!-- The whole board is one SVG; app.js draws everything inside it. -->
+    <svg id="board" viewBox="0 0 1000 1300" xmlns="http://www.w3.org/2000/svg"
+         aria-label="Trainer kit board"></svg>
+
+    <aside class="side-panel">
+      <section>
+        <h2>Warnings</h2>
+        <ul id="warnings" class="warnings"></ul>
+      </section>
+      <section class="help">
+        <h2>How to use</h2>
+        <ul>
+          <li>Pick an IC from a socket's dropdown.</li>
+          <li>Click a terminal, then another, to connect a wire.</li>
+          <li>Click a wire to delete it. <kbd>Esc</kbd> cancels.</li>
+          <li>Power the chip: wire pin 14 to <b>+5V</b> and pin 7 to <b>GND</b>.</li>
+          <li>Click a switch to toggle it.</li>
+        </ul>
+        <h2>Terminal colours</h2>
+        <ul class="legend">
+          <li><span class="dot level-HIGH"></span> HIGH (1)</li>
+          <li><span class="dot level-LOW"></span> LOW (0)</li>
+          <li><span class="dot level-FLOAT"></span> Floating</li>
+          <li><span class="dot level-CONFLICT"></span> Conflict (short)</li>
+        </ul>
+      </section>
+    </aside>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+# Let Git normalise line endings for text files.
+* text=auto
+
+# Shell script must keep Unix (LF) endings, Windows scripts keep CRLF.
+mvnw text eol=lf
+*.cmd text eol=crlf
+
+# Binary files: never touch.
+*.jar binary
+*.jpeg binary
+*.png binary

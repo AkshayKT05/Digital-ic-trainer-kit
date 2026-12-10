@@ -1,0 +1,136 @@
+/* ---------- Page layout ---------- */
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  font-family: "Segoe UI", Arial, sans-serif;
+  background: #2b2f33;
+  color: #eee;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 48px;
+  padding: 0 16px;
+  background: #1b1e21;
+}
+.toolbar h1 { font-size: 18px; margin: 0 16px 0 0; }
+.toolbar button {
+  padding: 6px 14px;
+  border: 1px solid #555;
+  border-radius: 4px;
+  background: #3a3f44;
+  color: #eee;
+  cursor: pointer;
+}
+.toolbar button:hover { background: #4a5056; }
+.status { margin-left: auto; font-size: 13px; color: #aaa; }
+
+.layout {
+  display: flex;
+  height: calc(100% - 48px);
+}
+
+/* The SVG scales to fit thanks to its viewBox. */
+#board {
+  flex: 1;
+  height: 100%;
+  min-width: 0;
+  user-select: none;
+}
+
+.side-panel {
+  width: 300px;
+  padding: 12px 16px;
+  overflow-y: auto;
+  background: #23272a;
+  font-size: 14px;
+}
+.side-panel h2 { font-size: 15px; margin: 12px 0 6px; }
+.warnings { padding-left: 18px; color: #ffb74d; }
+.warnings li { margin-bottom: 6px; }
+.warnings li.ok { color: #81c784; list-style: none; margin-left: -18px; }
+.help ul { padding-left: 18px; }
+.legend { list-style: none; padding-left: 0 !important; }
+.legend .dot {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  vertical-align: middle;
+  margin-right: 6px;
+}
+.legend .dot.level-HIGH { background: #ff2a2a; }
+.legend .dot.level-LOW { background: #111; border: 1px solid #666; }
+.legend .dot.level-FLOAT { background: #9e9e9e; }
+.legend .dot.level-CONFLICT { background: #ff9800; animation: blink 0.6s steps(1) infinite; }
+
+/* ---------- Board ---------- */
+.pcb { fill: #1f8a3a; stroke: #cfd8dc; stroke-width: 10; }
+.panel { fill: none; stroke: #fff; stroke-width: 2; }
+.panel.future { stroke-dasharray: 6 5; stroke-opacity: 0.6; }
+.label { fill: #fff; font-size: 13px; font-weight: 600; text-anchor: middle; }
+.label.small { font-size: 11px; font-weight: 400; }
+.label.title { font-size: 15px; font-weight: 700; }
+.label.muted { fill-opacity: 0.65; }
+
+/* Terminal = coloured plastic body + metal hole. The hole shows the logic level. */
+.terminal-body { stroke: #0006; stroke-width: 1.5; }
+.terminal-hole { stroke: #c9a227; stroke-width: 2; fill: #9e9e9e; }
+.terminal-hole.level-HIGH { fill: #ff2a2a; }
+.terminal-hole.level-LOW { fill: #111; }
+.terminal-hole.level-FLOAT { fill: #9e9e9e; }
+.terminal-hole.level-CONFLICT { fill: #ff9800; animation: blink 0.6s steps(1) infinite; }
+
+/* Invisible circles on top of everything that catch terminal clicks. */
+.terminal-hit { fill: transparent; cursor: crosshair; }
+.terminal-hit:hover { stroke: #fff; stroke-width: 2; }
+.terminal-hit.selected { stroke: #ffeb3b; stroke-width: 4; }
+
+/* LEDs */
+.led { stroke: #0008; stroke-width: 1; }
+.led.red { fill: #5a1010; }
+.led.red.on { fill: #ff2020; filter: drop-shadow(0 0 6px #ff2020); }
+.led.green { fill: #1d4d1d; }
+.led.green.on { fill: #4cff4c; filter: drop-shadow(0 0 6px #4cff4c); }
+
+/* Toggle switch */
+.switch { cursor: pointer; }
+.switch-base { fill: #b0bec5; stroke: #455a64; }
+.switch-lever { fill: #d32f2f; stroke: #7f0000; transition: transform 0.1s; }
+
+/* IC socket and chip */
+.zif { fill: #7fd3c8; stroke: #3c8f86; stroke-width: 2; }
+.zif-hole { fill: #263238; }
+.chip-body { fill: #222; stroke: #000; }
+.chip-label { fill: #ddd; font-size: 16px; font-family: Consolas, monospace; text-anchor: middle; }
+.socket-select {
+  width: 100%;
+  font-size: 13px;
+  padding: 2px;
+  border-radius: 3px;
+}
+
+/* Wires */
+.wire {
+  fill: none;
+  stroke-width: 5;
+  stroke-linecap: round;
+  opacity: 0.9;
+  cursor: pointer;
+}
+.wire:hover { stroke-width: 8; opacity: 1; }
+.wire-preview {
+  fill: none;
+  stroke: #ffeb3b;
+  stroke-width: 3;
+  stroke-dasharray: 6 4;
+  pointer-events: none;
+}
+
+@keyframes blink {
+  50% { opacity: 0.25; }
+}
