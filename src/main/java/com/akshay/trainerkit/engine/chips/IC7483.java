@@ -4,6 +4,7 @@ import com.akshay.trainerkit.engine.Chip;
 import com.akshay.trainerkit.engine.Level;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -65,5 +66,17 @@ public class IC7483 extends Chip {
             }
         }
         return value;
+    }
+
+    // ---- Pin diagram ----------------------------------------------------------------
+
+    /** Datasheet pin names, pin 1 first. A leading "/" means active LOW (drawn with a bar). */
+    private static final List<String> PIN_LABELS = List.of(
+            "A4", "Σ3", "A3", "B3", "VCC", "Σ2", "B2", "A2",       // pins 1-8
+            "Σ1", "A1", "B1", "GND", "C0", "C4", "Σ4", "B4");
+
+    @Override
+    public List<String> getPinLabels() {
+        return PIN_LABELS;
     }
 }

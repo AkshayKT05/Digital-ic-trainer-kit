@@ -5,6 +5,7 @@ import com.akshay.trainerkit.engine.SequentialChip;
 
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -135,5 +136,17 @@ public class IC7476 extends SequentialChip {
                 setBit(bitName(ff), false);
             }
         }
+    }
+
+    // ---- Pin diagram ----------------------------------------------------------------
+
+    /** Datasheet pin names, pin 1 first. A leading "/" means active LOW (drawn with a bar). */
+    private static final List<String> PIN_LABELS = List.of(
+            "1CLK", "/1PR", "/1CLR", "1J", "VCC", "2CLK", "/2PR", "/2CLR", // pins 1-8
+            "2J", "/2Q", "2Q", "2K", "GND", "/1Q", "1Q", "1K");
+
+    @Override
+    public List<String> getPinLabels() {
+        return PIN_LABELS;
     }
 }

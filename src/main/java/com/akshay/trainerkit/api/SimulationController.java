@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.TreeSet;
 
 /**
  * REST API used by the browser. It is a thin layer: it converts JSON to plain Java
@@ -33,7 +34,8 @@ public class SimulationController {
         List<ChipInfo> result = new ArrayList<>();
         for (Chip chip : library.listAll()) {
             result.add(new ChipInfo(chip.getId(), chip.getName(), chip.getPinCount(),
-                    chip.getVccPin(), chip.getGndPin()));
+                    chip.getVccPin(), chip.getGndPin(), chip.getPinLabels(),
+                    new ArrayList<>(new TreeSet<>(chip.getOutputPins()))));
         }
         return result;
     }
@@ -42,7 +44,9 @@ public class SimulationController {
     @PostMapping("/simulate")
     public SimulateResponse simulate(@RequestBody SimulateRequest request) {
         SimulationResult result = simulator.simulate(
-                request.sockets(), request.switches(), request.wires(), request.chipState());
-        return new SimulateResponse(result.levels(), result.warnings(), result.chipState());
+                request.sockets(), request.switches(), request.wires(),
+                request.chipState(), request.chipOutputs());
+        return new SimulateResponse(result.levels(), result.warnings(),
+                result.chipState(), result.chipOutputs());
     }
 }

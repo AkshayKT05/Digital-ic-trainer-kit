@@ -4,6 +4,7 @@ import com.akshay.trainerkit.engine.Level;
 import com.akshay.trainerkit.engine.SequentialChip;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -77,5 +78,17 @@ public class IC7495 extends SequentialChip {
             }
         }
         // The other clock is ignored in the current mode.
+    }
+
+    // ---- Pin diagram ----------------------------------------------------------------
+
+    /** Datasheet pin names, pin 1 first. A leading "/" means active LOW (drawn with a bar). */
+    private static final List<String> PIN_LABELS = List.of(
+            "SER", "A", "B", "C", "D", "MODE", "GND",                // pins 1-7
+            "CLK2", "CLK1", "QD", "QC", "QB", "QA", "VCC");
+
+    @Override
+    public List<String> getPinLabels() {
+        return PIN_LABELS;
     }
 }

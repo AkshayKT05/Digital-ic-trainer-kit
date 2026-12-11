@@ -3,8 +3,10 @@ package com.akshay.trainerkit.engine.chips;
 import com.akshay.trainerkit.engine.Chip;
 import com.akshay.trainerkit.engine.Level;
 
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -45,5 +47,18 @@ public class IC7404 extends Chip {
             outputs.put(g[1], Level.of(!in));
         }
         return outputs;
+    }
+
+    /** Pin names worked out from LAYOUT: gate 1 is 1A → 1Y, gate 2 is 2A → 2Y, ... */
+    @Override
+    public List<String> getPinLabels() {
+        String[] labels = new String[getPinCount() + 1]; // index 0 unused, like pins[]
+        for (int g = 0; g < LAYOUT.length; g++) {
+            labels[LAYOUT[g][0]] = (g + 1) + "A";
+            labels[LAYOUT[g][1]] = (g + 1) + "Y";
+        }
+        labels[getVccPin()] = "VCC";
+        labels[getGndPin()] = "GND";
+        return Arrays.asList(labels).subList(1, labels.length);
     }
 }

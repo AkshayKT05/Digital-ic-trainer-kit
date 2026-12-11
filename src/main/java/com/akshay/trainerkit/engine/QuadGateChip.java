@@ -1,7 +1,9 @@
 package com.akshay.trainerkit.engine;
 
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -66,5 +68,23 @@ public abstract class QuadGateChip extends Chip {
             outputs.put(g[2], Level.of(gate(a, b)));
         }
         return outputs;
+    }
+
+    /**
+     * Pin names worked out from the layout: gate 1 has inputs 1A, 1B and output 1Y,
+     * gate 2 has 2A, 2B, 2Y, and so on. So the labels can never disagree with the logic.
+     */
+    @Override
+    public List<String> getPinLabels() {
+        String[] labels = new String[getPinCount() + 1]; // index 0 unused, like pins[]
+        for (int g = 0; g < layout.length; g++) {
+            int gateNumber = g + 1;
+            labels[layout[g][0]] = gateNumber + "A";
+            labels[layout[g][1]] = gateNumber + "B";
+            labels[layout[g][2]] = gateNumber + "Y";
+        }
+        labels[getVccPin()] = "VCC";
+        labels[getGndPin()] = "GND";
+        return Arrays.asList(labels).subList(1, labels.length);
     }
 }

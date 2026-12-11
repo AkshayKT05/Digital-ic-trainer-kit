@@ -1,5 +1,6 @@
 package com.akshay.trainerkit.engine;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -65,4 +66,13 @@ public abstract class Chip {
      * @return the level each output pin drives, keyed by pin number
      */
     public abstract Map<Integer, Level> evaluate(Level[] pins);
+
+    /**
+     * The datasheet name of every pin, for the pin diagram in the browser.
+     *
+     * <p>Element 0 is pin 1, element 1 is pin 2, and so on ({@link #getPinCount()} entries).
+     * The Vcc pin is called "VCC" and the GND pin "GND". A leading "/" marks an active-LOW
+     * pin, e.g. "/1CLR" is drawn as 1CLR with a bar over it.
+     */
+    public abstract List<String> getPinLabels();
 }

@@ -143,13 +143,15 @@ class SimulatorTest {
     // ---- sequential chips (flip-flops) ------------------------------------------------
 
     /**
-     * Plays the browser's role for sequential circuits: it keeps the chipState of the last
-     * result and sends it back with the next simulation, so flip-flops remember.
+     * Plays the browser's role for sequential circuits: it keeps the chipState and
+     * chipOutputs of the last result and sends them back with the next simulation, so
+     * flip-flops and gate latches remember.
      */
     private class Bench {
         private final Map<String, String> sockets;
         private final List<List<String>> wires;
         private Map<String, ChipState> chipState = null;
+        private Map<String, Level> chipOutputs = null;
 
         Bench(Map<String, String> sockets, List<List<String>> wires) {
             this.sockets = sockets;
@@ -157,10 +159,61 @@ class SimulatorTest {
         }
 
         SimulationResult step(int... switchesOn) {
-            SimulationResult result = simulator.simulate(sockets, switchesOn(switchesOn), wires, chipState);
+            SimulationResult result = simulator.simulate(
+                    sockets, switchesOn(switchesOn), wires, chipState, chipOutputs);
             chipState = result.chipState();
+            chipOutputs = result.chipOutputs();
             return result;
         }
+    }
+
+    @Test
+    void nandSrLatchSettlesAndRemembers() {
+        // Cross-coupled NAND latch in a 7400 (inputs are active LOW: switch OFF = set/reset).
+        // IN1 → S̄ (pin 1), IN2 → R̄ (pin 5). Q = pin 3 → pin 4, Q̄ = pin 6 → pin 2.
+        List<List<String>> wires = poweredS1();
+        wires.add(wire("IN1", "S1.P1"));
+        wires.add(wire("IN2", "S1.P5"));
+        wires.add(wire("S1.P3", "S1.P4"));
+        wires.add(wire("S1.P6", "S1.P2"));
+        wires.add(wire("S1.P3", "OUT1"));
+        wires.add(wire("S1.P6", "OUT2"));
+        Bench bench = new Bench(sockets("7400"), wires);
+
+        // Both inputs inactive from a cold start: it must settle, not oscillate.
+        SimulationResult start = bench.step(1, 2);
+        assertTrue(start.warnings().isEmpty(), start.warnings().toString());
+        assertTrue(start.levels().get("OUT1") != start.levels().get("OUT2"), "Q and Q̄ differ");
+
+        assertEquals(Level.HIGH, bench.step(2).levels().get("OUT1"), "S̄ = 0 sets Q");
+        SimulationResult hold1 = bench.step(1, 2);
+        assertEquals(Level.HIGH, hold1.levels().get("OUT1"), "Q = 1 is held");
+        assertEquals(Level.LOW, hold1.levels().get("OUT2"));
+        assertTrue(hold1.warnings().isEmpty(), hold1.warnings().toString());
+
+        assertEquals(Level.LOW, bench.step(1).levels().get("OUT1"), "R̄ = 0 resets Q");
+        SimulationResult hold0 = bench.step(1, 2);
+        assertEquals(Level.LOW, hold0.levels().get("OUT1"), "Q = 0 is held");
+        assertEquals(Level.HIGH, hold0.levels().get("OUT2"));
+    }
+
+    @Test
+    void norSrLatchSettles() {
+        // Cross-coupled NOR latch in a 7402 (active HIGH). IN1 → S (pin 2), IN2 → R (pin 6).
+        // Gate 1: 2,3 → 1 (Q̄).  Gate 2: 5,6 → 4 (Q).  Q̄ → pin 5, Q → pin 3.
+        List<List<String>> wires = poweredS1();
+        wires.add(wire("IN1", "S1.P2"));
+        wires.add(wire("IN2", "S1.P6"));
+        wires.add(wire("S1.P1", "S1.P5"));
+        wires.add(wire("S1.P4", "S1.P3"));
+        wires.add(wire("S1.P4", "OUT1"));
+        Bench bench = new Bench(sockets("7402"), wires);
+
+        assertTrue(bench.step().warnings().isEmpty());
+        assertEquals(Level.HIGH, bench.step(1).levels().get("OUT1"), "S = 1 sets Q");
+        assertEquals(Level.HIGH, bench.step().levels().get("OUT1"), "Q = 1 is held");
+        assertEquals(Level.LOW, bench.step(2).levels().get("OUT1"), "R = 1 resets Q");
+        assertEquals(Level.LOW, bench.step().levels().get("OUT1"), "Q = 0 is held");
     }
 
     @Test

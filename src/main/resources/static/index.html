@@ -9,6 +9,7 @@
 <body>
   <header class="toolbar">
     <h1>Digital IC Trainer Kit</h1>
+    <button id="btn-rotate" type="button">Rotate to landscape</button>
     <button id="btn-clear" type="button">Clear wires</button>
     <!-- Save / Load are roadmap step 2: see the TODOs in app.js. -->
     <button id="btn-save" type="button">Save</button>
@@ -23,6 +24,18 @@
          aria-label="Trainer kit board"></svg>
 
     <aside class="side-panel">
+      <section>
+        <h2>Pin diagram</h2>
+        <p id="pin-title" class="pin-title"></p>
+        <!-- app.js draws the selected socket's IC here (top view, notch up). -->
+        <svg id="pin-diagram" class="pin-diagram" xmlns="http://www.w3.org/2000/svg"
+             aria-label="Pin diagram of the selected IC"></svg>
+        <p class="pin-note">
+          <span class="pin-key output">Orange</span> = output,
+          white = input. A bar over a name means active LOW.
+          The pin colours show the live levels.
+        </p>
+      </section>
       <section>
         <h2>Warnings</h2>
         <ul id="warnings" class="warnings"></ul>

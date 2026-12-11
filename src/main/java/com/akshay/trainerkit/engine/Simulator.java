@@ -5,6 +5,8 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.TreeSet;
 
 /**
  * The simulation engine: turns a board (chips, switches, wires) into the level on
@@ -16,9 +18,11 @@ import java.util.Map;
  *       terminals becomes one net. All VCC terminals form one net, and so do all GND terminals.</li>
  *   <li><b>Drivers.</b> Power rails, input switches and chip output pins "drive" their net.
  *       A net without a driver is FLOAT. Two drivers that disagree make it CONFLICT.</li>
- *   <li><b>Propagation ("settling").</b> Evaluate every powered chip, recompute the nets, and
- *       repeat until the chip outputs stop changing. If they never settle, the circuit is
- *       oscillating.</li>
+ *   <li><b>Propagation ("settling").</b> Visit every output pin of every powered chip, one
+ *       at a time. If the pin's new value differs, update the nets <em>immediately</em>, so
+ *       the next gate already sees it. Repeat whole passes until nothing changes. If it never
+ *       settles, the circuit is oscillating. (Updating one gate at a time is what lets a
+ *       cross-coupled SR latch settle; updating all gates at once made it flip forever.)</li>
  *   <li><b>Clock edges.</b> Once settled, every {@link SequentialChip} checks its clock pins
  *       for an edge and may store new bits. If any memory changed, settle again and check
  *       again. This is how a ripple counter works: flip-flop 1 changes, its Q output is the
@@ -27,6 +31,8 @@ import java.util.Map;
  *
  * <p>The simulator is stateless: every call starts from scratch. Flip-flop memory arrives
  * with the request as {@link ChipState} and is returned in the result, so the browser holds it.
+ * The same goes for the chip output levels ({@code chipOutputs}): a latch built from gates
+ * remembers its value only through them, so settling starts from the previous outputs.
  */
 public class Simulator {
 
@@ -61,7 +67,15 @@ public class Simulator {
     public SimulationResult simulate(Map<String, String> sockets,
                                      List<Boolean> switches,
                                      List<List<String>> wires) {
-        return simulate(sockets, switches, wires, null);
+        return simulate(sockets, switches, wires, null, null);
+    }
+
+    /** Simulates a board with saved flip-flop memory but no previous chip outputs. */
+    public SimulationResult simulate(Map<String, String> sockets,
+                                     List<Boolean> switches,
+                                     List<List<String>> wires,
+                                     Map<String, ChipState> chipState) {
+        return simulate(sockets, switches, wires, chipState, null);
     }
 
     /**
@@ -72,11 +86,15 @@ public class Simulator {
      * @param wires    each wire is a list of two terminal ids. May be null.
      * @param chipState socket → memory of the sequential chip in it, from the previous
      *                  result. May be null (all flip-flops then start at 0).
+     * @param chipOutputs terminal → level a chip output drove in the previous result.
+     *                  Settling starts from these, so a latch made of gates keeps its
+     *                  value. May be null (outputs then start undriven).
      */
     public SimulationResult simulate(Map<String, String> sockets,
                                      List<Boolean> switches,
                                      List<List<String>> wires,
-                                     Map<String, ChipState> chipState) {
+                                     Map<String, ChipState> chipState,
+                                     Map<String, Level> chipOutputs) {
         List<String> warnings = new ArrayList<>();
 
         // ---- 1. Build the nets -------------------------------------------------------
@@ -106,7 +124,7 @@ public class Simulator {
         List<PlacedChip> placed = placeChips(sockets, chipState, warnings);
 
         // ---- 4. Settle the circuit -------------------------------------------------------
-        Settled settled = settle(placed, nets, fixedDrivers, new LinkedHashMap<>());
+        Settled settled = settle(placed, nets, fixedDrivers, startingDrivers(placed, chipOutputs));
         boolean everOscillated = !settled.stable();
 
         // ---- 5. Clock edges: let flip-flops react, then settle again, until quiet ---------
@@ -165,12 +183,22 @@ public class Simulator {
                 newChipState.put(p.socket(), sequential.saveState());
             }
         }
-        return new SimulationResult(levels, warnings, newChipState);
+        return new SimulationResult(levels, warnings, newChipState, chipDrivers);
     }
 
     /**
-     * Evaluates every powered chip and recomputes the nets, again and again, until the
-     * chip outputs stop changing (or {@link #MAX_ITERATIONS} is reached).
+     * Brings the circuit to a steady state, one output pin at a time.
+     *
+     * <p>One <em>pass</em> visits every output pin of every chip in order (S1 first, lowest
+     * pin first). For each pin it evaluates the chip with the <b>current</b> net levels and,
+     * if the pin's value changed, updates the nets straight away. So when gate 2 is
+     * evaluated, it already sees the new output of gate 1. Passes repeat until one pass
+     * changes nothing (settled) or {@link #MAX_ITERATIONS} passes are used up (oscillating).
+     *
+     * <p>Why not evaluate all gates at once? In a cross-coupled NAND latch with S = R = 1,
+     * both outputs start undriven (read as HIGH), so both gates would compute LOW together,
+     * then HIGH together, and so on forever. Real gates never switch at exactly the same
+     * instant: one wins, and the latch settles. Going one gate at a time copies that.
      *
      * <p>Sequential chips only <em>show</em> their memory here; they do not change it.
      *
@@ -178,25 +206,62 @@ public class Simulator {
      */
     private Settled settle(List<PlacedChip> placed, UnionFind nets,
                            Map<String, Level> fixedDrivers, Map<String, Level> startDrivers) {
-        Map<String, Level> chipDrivers = startDrivers;
+        Map<String, Level> chipDrivers = new LinkedHashMap<>(startDrivers);
         Map<String, Level> netLevels = computeNetLevels(nets, fixedDrivers, chipDrivers);
 
-        for (int iteration = 0; iteration < MAX_ITERATIONS; iteration++) {
-            Map<String, Level> newChipDrivers = new LinkedHashMap<>();
+        for (int pass = 0; pass < MAX_ITERATIONS; pass++) {
+            boolean anyChange = false;
             for (PlacedChip p : placed) {
-                if (isPowered(p, nets, netLevels)) {
-                    evaluateChip(p, nets, netLevels, newChipDrivers);
-                }
-                // An unpowered chip drives nothing, so its outputs float.
-            }
+                // TreeSet sorts the pins, so the order (and the result) is always the same.
+                for (int pin : new TreeSet<>(p.chip().getOutputPins())) {
+                    String terminal = Terminals.terminalForChipPin(p.socket(), pin);
 
-            if (newChipDrivers.equals(chipDrivers)) {
+                    // What should this pin drive right now? An unpowered chip drives nothing.
+                    Level newLevel = null;
+                    if (isPowered(p, nets, netLevels)) {
+                        newLevel = p.chip().evaluate(readPins(p, nets, netLevels)).get(pin);
+                    }
+
+                    if (!Objects.equals(newLevel, chipDrivers.get(terminal))) {
+                        if (newLevel == null) {
+                            chipDrivers.remove(terminal);
+                        } else {
+                            chipDrivers.put(terminal, newLevel);
+                        }
+                        // Update the nets now, so the next gate sees this change.
+                        netLevels = computeNetLevels(nets, fixedDrivers, chipDrivers);
+                        anyChange = true;
+                    }
+                }
+            }
+            if (!anyChange) {
                 return new Settled(chipDrivers, netLevels, true);
             }
-            chipDrivers = newChipDrivers;
-            netLevels = computeNetLevels(nets, fixedDrivers, chipDrivers);
         }
         return new Settled(chipDrivers, netLevels, false);
+    }
+
+    /**
+     * The chip outputs to start settling from: the previous result's outputs, but only for
+     * pins that are outputs of the chips placed now (the user may have swapped a chip), and
+     * only real logic levels.
+     */
+    private Map<String, Level> startingDrivers(List<PlacedChip> placed,
+                                               Map<String, Level> chipOutputs) {
+        Map<String, Level> start = new LinkedHashMap<>();
+        if (chipOutputs == null) {
+            return start;
+        }
+        for (PlacedChip p : placed) {
+            for (int pin : p.chip().getOutputPins()) {
+                String terminal = Terminals.terminalForChipPin(p.socket(), pin);
+                Level previous = chipOutputs.get(terminal);
+                if (previous == Level.HIGH || previous == Level.LOW) {
+                    start.put(terminal, previous);
+                }
+            }
+        }
+        return start;
     }
 
     /** Validates one wire and joins its two terminals into the same net. */
@@ -298,16 +363,6 @@ public class Simulator {
             pins[pin] = levelOf(Terminals.terminalForChipPin(p.socket(), pin), nets, netLevels);
         }
         return pins;
-    }
-
-    /** Reads the chip's pins, evaluates it, and records what its outputs drive. */
-    private void evaluateChip(PlacedChip p, UnionFind nets, Map<String, Level> netLevels,
-                              Map<String, Level> chipDrivers) {
-        Map<Integer, Level> outputs = p.chip().evaluate(readPins(p, nets, netLevels));
-        for (Map.Entry<Integer, Level> out : outputs.entrySet()) {
-            String terminal = Terminals.terminalForChipPin(p.socket(), out.getKey());
-            chipDrivers.put(terminal, out.getValue());
-        }
     }
 
     /** Adds one "short circuit" warning per net in CONFLICT, naming its drivers. */
