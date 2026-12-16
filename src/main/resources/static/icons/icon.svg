@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- App icon: a small 14-pin IC with "IC" on it, on the trainer kit's green board.
+       The chip stays inside the middle 70 %, so Android can crop the icon into a circle
+       ("maskable") without cutting off the pins. The PNGs in this folder are made from it. -->
+  <rect width="512" height="512" fill="#1f8a3a"/>
+
+  <!-- Pins: 7 on each side, silver. -->
+  <g fill="#cfd8dc">
+    <rect x="128" y="146" width="40" height="18" rx="3"/>
+    <rect x="128" y="182" width="40" height="18" rx="3"/>
+    <rect x="128" y="218" width="40" height="18" rx="3"/>
+    <rect x="128" y="254" width="40" height="18" rx="3"/>
+    <rect x="128" y="290" width="40" height="18" rx="3"/>
+    <rect x="128" y="326" width="40" height="18" rx="3"/>
+    <rect x="128" y="362" width="40" height="18" rx="3"/>
+    <rect x="344" y="146" width="40" height="18" rx="3"/>
+    <rect x="344" y="182" width="40" height="18" rx="3"/>
+    <rect x="344" y="218" width="40" height="18" rx="3"/>
+    <rect x="344" y="254" width="40" height="18" rx="3"/>
+    <rect x="344" y="290" width="40" height="18" rx="3"/>
+    <rect x="344" y="326" width="40" height="18" rx="3"/>
+    <rect x="344" y="362" width="40" height="18" rx="3"/>
+  </g>
+
+  <!-- Chip body with the notch at the top and the pin-1 dot. -->
+  <rect x="156" y="120" width="200" height="286" rx="14" fill="#222"/>
+  <path d="M 230 120 A 26 26 0 0 0 282 120 Z" fill="#1f8a3a"/>
+  <circle cx="186" cy="156" r="10" fill="#555"/>
+
+  <text x="256" y="300" fill="#eeeeee" font-family="Consolas, 'DejaVu Sans Mono', monospace"
+        font-size="104" font-weight="700" text-anchor="middle">IC</text>
+</svg>

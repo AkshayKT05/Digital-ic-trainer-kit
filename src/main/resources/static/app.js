@@ -1,5 +1,5 @@
 // =====================================================================
-// Digital IC Trainer Kit — board UI
+// Seventy4 — Digital IC Trainer Kit simulator: board UI
 //
 // The browser owns the board state (chips, switches, wires). After every
 // change we ask the simulation engine (see section 5) for the levels and
@@ -244,10 +244,12 @@ function drawTitlePanel(x, y, width, height) {
   panel(x, y, width, height);
   const cx = x + width / 2;
   const middle = y + height / 2;
-  ['DIGITAL', 'IC', 'TRAINER', 'KIT'].forEach((word, i) => {
-    label(cx, middle - 50 + i * 24, word, 'title');
+  // The app's name, then what it is (the words printed on the real kit).
+  label(cx, middle - 30, 'SEVENTY4', 'title app-name');
+  ['DIGITAL IC', 'TRAINER KIT'].forEach((words, i) => {
+    label(cx, middle + 2 + i * 18, words, 'small');
   });
-  label(cx, middle + 62, 'simulator', 'small muted');
+  label(cx, middle + 50, 'simulator', 'small muted');
 }
 
 // ----- Portrait layout (1000 x 1300): the photo as it was taken -----
@@ -1059,6 +1061,14 @@ document.addEventListener('keydown', (event) => {
 });
 
 document.getElementById('status').textContent = engine.label; // which engine is answering
+
+// Offline support (PWA): register the service worker, which keeps a copy of every file.
+// Browsers only allow this on https:// or on localhost, so it is skipped elsewhere.
+// A failure here must not stop the app, so we only log it.
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./service-worker.js')
+    .catch((error) => console.warn('Offline support is not available:', error));
+}
 
 await loadChips();
 simulate();

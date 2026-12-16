@@ -17,7 +17,8 @@ html, body {
   padding: 0 16px;
   background: #1b1e21;
 }
-.toolbar h1 { font-size: 18px; margin: 0 16px 0 0; }
+.toolbar h1 { font-size: 18px; margin: 0 16px 0 0; white-space: nowrap; }
+.toolbar h1 .tagline { font-size: 12px; font-weight: 400; color: #aaa; margin-left: 6px; }
 .toolbar button {
   padding: 6px 14px;
   border: 1px solid #555;
@@ -97,6 +98,7 @@ html, body {
 .label.small { font-size: 11px; font-weight: 400; }
 .label.title { font-size: 15px; font-weight: 700; }
 .label.muted { fill-opacity: 0.65; }
+.label.app-name { font-size: 17px; letter-spacing: 1px; }
 
 /* Terminal = coloured plastic body + metal hole. The hole shows the logic level. */
 .terminal-body { stroke: #0006; stroke-width: 1.5; }

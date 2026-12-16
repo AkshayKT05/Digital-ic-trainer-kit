@@ -3,12 +3,25 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Digital IC Trainer Kit — Simulator</title>
+  <title>Seventy4 — Digital IC Trainer Kit simulator</title>
   <link rel="stylesheet" href="style.css">
+
+  <!-- Installable app (PWA). All paths are relative, because GitHub Pages serves the app
+       from /<repo-name>/, not from the root of the site. -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#1f8a3a">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
+  <!-- iPhone / iPad home screen: Safari ignores parts of the manifest, so it needs these. -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Seventy4">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
 </head>
 <body>
   <header class="toolbar">
-    <h1>Digital IC Trainer Kit</h1>
+    <h1>Seventy4 <span class="tagline">Digital IC Trainer Kit simulator</span></h1>
     <button id="btn-rotate" type="button">Rotate to landscape</button>
     <button id="btn-clear" type="button">Clear wires</button>
     <button id="btn-undo" type="button" title="Undo the last change (Ctrl+Z)">Undo</button>

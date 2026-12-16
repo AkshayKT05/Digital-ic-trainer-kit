@@ -1,4 +1,4 @@
-# CLAUDE.md — Digital IC Trainer Kit Simulator
+# CLAUDE.md — Seventy4 (Digital IC Trainer Kit Simulator)
 
 ## Who you're working with
 - Developer: **Akshay** (B.Tech CSE student). This is his personal learning project, so explain what you change and why. Keep the code readable and well commented, and don't use clever tricks.
@@ -6,6 +6,8 @@
 - Tone: friendly but a bit formal.
 
 ## What we're building
+**App name: Seventy4** (chosen by Akshay on 2026-12-16, after the 74xx chips the kit uses). Use it for the page `<title>`, the board's title panel, the PWA manifest, the iPhone home-screen title and the GitHub Pages site. Tagline: "Digital IC Trainer Kit simulator". The GitHub repo was renamed to `Seventy4` on 2026-12-16 (formerly `Digital-ic-trainer-kit`; GitHub redirects the old URL). GitHub Pages URL: https://akshaykt05.github.io/Seventy4/
+
 A desktop **web app** that simulates the **Sastha's "Digital IC Trainer Kit"** used in his college lab.
 Reference photo of the real kit: `WhatsApp Image 2026-12-10 at 2.09.58 PM.jpeg` (in this folder). Copy its layout so the app feels familiar.
 
@@ -34,6 +36,7 @@ mvnw, mvnw.cmd, .mvn/wrapper/   // wrapper of type "bin": maven-wrapper.jar MUST
 .gitignore, .gitattributes      // mvnw keeps LF endings, *.cmd keeps CRLF
 src/main/java/com/akshay/trainerkit/
   TrainerKitApplication.java
+  WebConfig.java                // serves .webmanifest as application/manifest+json
   engine/                       // pure Java, no Spring imports
     Level.java            // enum LOW, HIGH, FLOAT, CONFLICT; readsAsHighTtl() = TTL rule
     Chip.java             // abstract: id, name, pinCount, vccPin, gndPin, getOutputPins(), evaluate(Level[] pins), getPinLabels()
@@ -60,6 +63,7 @@ src/main/resources/static/
     level.js, union-find.js, terminals.js, chip.js, quad-gate-chip.js, sequential-chip.js,
     chips/ic7400.js … ic74194.js, chip-library.js, wiring-check.js, simulator.js
     local-engine.js              // port of SimulationController: listChips(), simulate(request)
+  manifest.webmanifest, service-worker.js, icons/ (icon.svg + 180/192/512 PNG)  // PWA
 src/test/java/com/akshay/trainerkit/
   engine/chips/IC74xxTest + ChipTestSupport  // one truth-table test per IC
   engine/SimulatorTest                       // power, float, conflict, chaining, oscillation, bad input
@@ -67,7 +71,7 @@ src/test/java/com/akshay/trainerkit/
   api/SimulationControllerTest               // JSON shape via MockMvc
   vectors/ExportVectorsTest                  // writes the shared vectors (see below)
 src/test/resources/vectors/      // terminals, chips, truth-tables, simulator .json + README.md (format)
-src/test/js/                     // Node tests of the JS engine: basics, chips, simulator (*.test.mjs)
+src/test/js/                     // Node tests of the JS engine: basics, chips, simulator, pwa (*.test.mjs)
 ```
 
 To add a new IC: write the class in `engine/chips/` (including its datasheet `PIN_LABELS`, pin 1 first, "/" = active LOW), add one line to `ChipLibrary.standard()`, add a truth-table test. `ChipLibraryTest` checks the labels of every chip. The frontend picks it up automatically from `/api/chips`.
@@ -147,7 +151,10 @@ Always double-check against the datasheet. Every IC must have a truth-table unit
 **Approach:** run the simulation in the browser by porting the engine to JavaScript. The app then becomes static files that are installed as a **PWA** (Progressive Web App).
 
 ### Plan
-**Progress (2026-12-16):** items 1–3 are ✅ done: the whole engine is ported, `app.js` has the seam, and all vectors pass in both languages (Java 56 tests, Node 59 tests). Checked in headless Chrome with the static files served by a plain file server (no Spring Boot): the 23 step-2 browser checks pass on both engines. Items 4–5 (PWA, GitHub Pages) are still to do.
+**Progress (2026-12-16):** items 1–5 are ✅ built; item 6 (auto-save) is still to do.
+- Items 1–3: the whole engine is ported, `app.js` has the seam, and all vectors pass in both languages. Checked in headless Chrome with the static files served by a plain file server (no Spring Boot): the 23 step-2 browser checks pass on both engines.
+- Item 4 (PWA): icon = a small black 14-pin IC with "IC" on the board green (Akshay approved it; source `icons/icon.svg`, PNGs 180/192/512 rendered from it with headless Chrome). `manifest.webmanifest` (name "Seventy4 — Digital IC Trainer", short_name "Seventy4"), `service-worker.js` (cache `seventy4-v1`; **network first, cache as fallback**, so online users always get the newest files and offline uses the cache; `/api/` is never cached), iPhone meta tags in `index.html`, registration at the end of `app.js`. `src/test/js/pwa.test.mjs` fails if `PRECACHE` misses a file in `static/` (so a new chip file must be added there too) or the manifest points at a missing icon. `WebConfig.java` makes Spring Boot send `.webmanifest` as `application/manifest+json`. Checked in headless Chrome under a `/Digital-ic-trainer-kit/` sub-path like Pages: Chrome reports no installability errors, all 34 files are cached, and with the server stopped the page reloads and simulates offline.
+- Item 5: `.github/workflows/pages.yml` runs `sh ./mvnw -B test`, checks the committed vectors are up to date, runs `node --test src/test/js/`, then publishes `src/main/resources/static/`. **One-time manual step for Akshay:** GitHub → repo Settings → Pages → Source: "GitHub Actions" (no `gh` CLI on this machine). Site: https://akshaykt05.github.io/Digital-ic-trainer-kit/
 - Port notes: `ExportVectorsTest` writes 17 hand-written scenarios (every `SimulatorTest`/`WiringCheckTest` case, a latch, each sequential chip, two 7474s sharing a clock) plus 25 random boards (seed 20261216). The scenario tests were mutation-checked: breaking latch memory or the shared-clock rule in `simulator.js` makes them fail.
 - Found while porting: `Simulator.startingDrivers()` looped over `getOutputPins()` unsorted, and `Set.of(...)` iterates in a random order per JVM, so "Short circuit" warning text could vary between runs. Fixed with a `TreeSet` (both engines now sort output pins everywhere).
 
@@ -157,11 +164,11 @@ Always double-check against the datasheet. Every IC must have a truth-table unit
    - `remoteEngine`: today's `fetch` calls to Spring Boot. Keep it for comparing results while porting.
    - Choose with `?engine=remote` in the URL. The rest of `app.js` must not know which engine is in use.
 3. **Keep both engines honest with shared test vectors**: a Java test exports the truth tables and `SimulatorTest` cases to `src/test/resources/vectors/*.json`. A Node test (`node --test`, no npm packages needed) runs the same vectors against the JS engine. If a vector fails in either language, that's a bug. Run both before saying the port works.
-4. **Make it a PWA**: `manifest.webmanifest` (name "IC Trainer Kit", short_name "IC Trainer", 192 px and 512 px icons, `display: standalone`, `start_url: "./"`, `scope: "./"`, theme colour = the board green) plus a small `service-worker.js` that caches every static file, so it works offline. Bump the cache name on every release so updates reach installed copies.
-   - **iPhone/iPad home screen** (Safari ignores parts of the manifest), in `index.html`: `<meta name="apple-mobile-web-app-capable" content="yes">`, `<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">`, `<meta name="apple-mobile-web-app-title" content="IC Trainer">`, `<link rel="apple-touch-icon" href="icons/icon-180.png">` (180 px), plus `<meta name="theme-color">` and a proper `<meta name="viewport">`.
+4. **Make it a PWA**: `manifest.webmanifest` (name "Seventy4 — Digital IC Trainer", short_name "Seventy4", 192 px and 512 px icons, `display: standalone`, `start_url: "./"`, `scope: "./"`, theme colour = the board green) plus a small `service-worker.js` that caches every static file, so it works offline. Bump the cache name on every release so updates reach installed copies.
+   - **iPhone/iPad home screen** (Safari ignores parts of the manifest), in `index.html`: `<meta name="apple-mobile-web-app-capable" content="yes">`, `<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">`, `<meta name="apple-mobile-web-app-title" content="Seventy4">`, `<link rel="apple-touch-icon" href="icons/icon-180.png">` (180 px), plus `<meta name="theme-color">` and a proper `<meta name="viewport">`.
    - Use **relative paths** everywhere (`./app.js`, not `/app.js`), because GitHub Pages serves the app from `/<repo-name>/`, not from the root.
 5. **Host for free on GitHub Pages** from the existing repo (a GitHub Actions workflow publishes `src/main/resources/static/`). Akshay opens the link once in Chrome/Edge and clicks **Install**. After that it has its own window, Start menu entry and desktop icon, and it runs offline. On iPhone: Safari → Share → Add to Home Screen. On Android: Chrome → Install app.
-6. **Auto-save in the browser** (like Overloadlog, data never leaves the device): after every change, save the current board (`state`: sockets, switches, wires, chip memory) to `localStorage` under one key, e.g. `icTrainer.board.v1`, and restore it on startup. Wrap reads and writes in `try/catch` and fall back to an empty board if the saved data is missing or broken. Keep the version number in the key so the format can change later. Save/Load to a JSON file stays as the way to keep several circuits or share one. A "New board" button clears both the board and the auto-save (ask before clearing).
+6. **Auto-save in the browser** (like Overloadlog, data never leaves the device): after every change, save the current board (`state`: sockets, switches, wires, chip memory) to `localStorage` under one key, e.g. `seventy4.board.v1`, and restore it on startup. Wrap reads and writes in `try/catch` and fall back to an empty board if the saved data is missing or broken. Keep the version number in the key so the format can change later. Save/Load to a JSON file stays as the way to keep several circuits or share one. A "New board" button clears both the board and the auto-save (ask before clearing).
 
 ### Gotchas
 - Opening `index.html` by double-clicking (`file://`) does **not** work with ES modules (the browser blocks them). Use the installed PWA. For local testing use any static server, or keep using Spring Boot, which still serves the same files.
@@ -171,9 +178,9 @@ Always double-check against the datasheet. Every IC must have a truth-table unit
 - This is a good learning exercise, so explain how the Java and JS differ (records → plain objects, `Supplier<Chip>` → factory functions, enums → frozen objects) instead of silently translating.
 
 ## Session status (2026-12-16)
-- Pushed: `b5d5ffa` (step 2: Save, Load, Undo, WiringCheck; landscape redo). Everything before it is pushed too.
-- **Not committed yet:** step 3 items 1–3 (JS engine in `static/engine/`, the seam in `app.js`, `ExportVectorsTest` + `src/test/resources/vectors/`, `src/test/js/`, the `TreeSet` fix in `Simulator.java`) and these CLAUDE.md notes (incl. Node). `mvnw.cmd test`: 56 pass; `node --test src/test/js/`: 59 pass. Ask Akshay whether to commit.
-- **Next task:** step 3 items 4–5: PWA (manifest, icons, service worker, iPhone meta tags) and the GitHub Pages workflow. Ask Akshay first: what the icon should look like, and confirm he wants the app public on GitHub Pages (enabling Pages is a repo setting only he can switch on).
+- Pushed: `b5d5ffa`. Committed, not pushed: `87daa91` (JS engine port, step 3 items 1–3).
+- **Not committed yet:** step 3 items 4–5 (icons, manifest, service worker, `WebConfig.java`, `pwa.test.mjs`, the Pages workflow), the name Seventy4 in the UI, and these notes. `mvnw.cmd test`: 56 pass; `node --test src/test/js/`: 61 pass.
+- **Next task:** after Akshay switches Pages to "GitHub Actions" and the push, check the Actions run and open the site. Then item 6 (auto-save to `localStorage`, "New board" button).
 - Headless-Chrome check: no `chromium-cli` on this machine. Drive Chrome over the DevTools protocol from PowerShell (`--headless=new --remote-debugging-port=…`, a `ClientWebSocket`, `Runtime.evaluate`, `Page.captureScreenshot`, `Browser.setDownloadBehavior` for downloads). The `python` command points at the Microsoft Store stub and sometimes fails, so don't rely on it.
 
 ## Known issues and gotchas
@@ -182,7 +189,7 @@ Always double-check against the datasheet. Every IC must have a truth-table unit
 - The `Mockito is currently self-attaching` / dynamic agent warnings during `mvnw.cmd test` are harmless noise from `spring-boot-starter-test`.
 
 ## Git / GitHub
-- Remote: https://github.com/AkshayKT05/Digital-ic-trainer-kit (branch `main`).
+- Remote: https://github.com/AkshayKT05/Seventy4 (branch `main`; renamed from `Digital-ic-trainer-kit` on 2026-12-16, local `origin` updated). Pages will be served from `/Seventy4/`, so keep all paths relative.
 - Commit or push only when Akshay asks. Run `mvnw.cmd test` before committing.
 
 ## Conventions
