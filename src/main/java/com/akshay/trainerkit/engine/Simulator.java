@@ -261,7 +261,9 @@ public class Simulator {
             return start;
         }
         for (PlacedChip p : placed) {
-            for (int pin : p.chip().getOutputPins()) {
+            // Sorted (TreeSet), because Set.of(...) iterates in a different order on every
+            // JVM start, and this order shows up in "Short circuit" warnings.
+            for (int pin : new TreeSet<>(p.chip().getOutputPins())) {
                 String terminal = Terminals.terminalForChipPin(p.socket(), pin);
                 Level previous = chipOutputs.get(terminal);
                 if (previous == Level.HIGH || previous == Level.LOW) {

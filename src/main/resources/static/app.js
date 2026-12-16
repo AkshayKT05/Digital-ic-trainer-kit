@@ -2,17 +2,22 @@
 // Digital IC Trainer Kit — board UI
 //
 // The browser owns the board state (chips, switches, wires). After every
-// change we POST it to /api/simulate and colour the board with the answer.
+// change we ask the simulation engine (see section 5) for the levels and
+// colour the board with the answer.
 //
 // File layout:
 //   1. Constants and state
 //   2. Small SVG helpers
 //   3. Drawing the board (one function per panel, like the real kit)
 //   4. Wiring (click-click, Esc, delete by clicking a wire)
-//   5. Talking to the server
+//   5. The simulation engine (in the browser, or the Spring Boot server)
 //   6. Toolbar buttons
 //   7. Start-up
 // =====================================================================
+
+// The JavaScript port of the engine. "as" renames the imports, so they don't clash with
+// this file's own simulate() function.
+import { listChips as localListChips, simulate as localSimulate } from './engine/local-engine.js';
 
 // ---------- 1. Constants and state ----------
 
@@ -714,17 +719,63 @@ function onMouseMove(event) {
   svg('path', { d: sagPath(start.x, start.y, end.x, end.y), class: 'wire-preview' }, layers.preview);
 }
 
-// ---------- 5. Talking to the server ----------
+// ---------- 5. The simulation engine ----------
+//
+// Two engines give exactly the same answers (the shared test vectors check that):
+//   - localEngine:  the JavaScript port in ./engine/, running right here in the browser.
+//                   The default: no server needed (standalone mode).
+//   - remoteEngine: the Java engine in Spring Boot, over HTTP (GET /api/chips,
+//                   POST /api/simulate). Add ?engine=remote to the URL to use it, e.g. to
+//                   compare the two while working on the engines.
+// The rest of app.js only calls engine.listChips() and engine.simulate(request), so it does
+// not know (or care) which one answers. Both return promises, so the code is the same.
 
-// Requests are sent one at a time, in order, through a queue (a chain of promises).
+const localEngine = {
+  label: 'engine: in the browser',
+  async listChips() {
+    return localListChips();
+  },
+  async simulate(request) {
+    // structuredClone() gives the engine its own copy, just as sending JSON over the
+    // network would. So the engine can never change our `state` by accident.
+    return localSimulate(structuredClone(request));
+  },
+};
+
+const remoteEngine = {
+  label: 'engine: Spring Boot server',
+  async listChips() {
+    const response = await fetch('/api/chips');
+    if (!response.ok) {
+      throw new Error(`server replied ${response.status}`);
+    }
+    return response.json();
+  },
+  async simulate(request) {
+    const response = await fetch('/api/simulate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(request),
+    });
+    if (!response.ok) {
+      throw new Error(`server replied ${response.status}`);
+    }
+    return response.json();
+  },
+};
+
+const engine = new URLSearchParams(location.search).get('engine') === 'remote' ? remoteEngine : localEngine;
+
+// Requests are run one at a time, in order, through a queue (a chain of promises).
 // Order matters for flip-flops: each request must carry the chipState (memory) returned
 // by the previous one. If two requests overlapped, both would carry the same old memory,
-// and a quick clock ON/OFF could be lost.
+// and a quick clock ON/OFF could be lost. (With the local engine nothing can overlap, but
+// keeping the queue means both engines behave the same, and Undo relies on it too.)
 let simulationQueue = Promise.resolve();
 
 function simulate() {
   // Take a snapshot of the board NOW, so every click is simulated even if the user
-  // clicks again before the server answers (each clock toggle is an edge).
+  // clicks again before the answer arrives (each clock toggle is an edge).
   const board = {
     sockets: { ...state.sockets },
     switches: [...state.switches],
@@ -737,17 +788,9 @@ function simulate() {
 async function runSimulation(board) {
   // chipState and chipOutputs are read here, not in simulate(), so they are the reply to
   // the previous request.
-  const body = { ...board, chipState: state.chipState, chipOutputs: state.chipOutputs };
+  const request = { ...board, chipState: state.chipState, chipOutputs: state.chipOutputs };
   try {
-    const response = await fetch('/api/simulate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    if (!response.ok) {
-      throw new Error(`server replied ${response.status}`);
-    }
-    const result = await response.json();
+    const result = await engine.simulate(request);
     state.chipState = result.chipState || {};
     state.chipOutputs = result.chipOutputs || {};
     lastLevels = result.levels;
@@ -756,7 +799,8 @@ async function runSimulation(board) {
     renderPinDiagram(); // the pin colours show the live levels
   } catch (error) {
     // Catch everything, otherwise one failure would break the queue for good.
-    showWarnings([`Cannot reach the simulator (${error.message}). Is the server running?`]);
+    const hint = engine === remoteEngine ? ' Is the server running?' : '';
+    showWarnings([`The simulation failed (${error.message}).${hint}`]);
   }
 }
 
@@ -790,11 +834,10 @@ function showWarnings(warnings) {
   }
 }
 
-/** Asks the server which chips exist, keeps them in chipCatalog, and fills the dropdowns. */
+/** Asks the engine which chips exist, keeps them in chipCatalog, and fills the dropdowns. */
 async function loadChips() {
   try {
-    const response = await fetch('/api/chips');
-    const chips = await response.json();
+    const chips = await engine.listChips();
     chipCatalog.clear();
     for (const chip of chips) {
       chipCatalog.set(chip.id, chip);
@@ -1014,6 +1057,8 @@ document.addEventListener('keydown', (event) => {
     undo();
   }
 });
+
+document.getElementById('status').textContent = engine.label; // which engine is answering
 
 await loadChips();
 simulate();

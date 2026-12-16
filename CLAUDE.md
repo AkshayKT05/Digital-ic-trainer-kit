@@ -22,8 +22,10 @@ Reference photo of the real kit: `WhatsApp Image 2026-12-10 at 2.09.58 PM.jpeg` 
 Dev machine is **Windows** (VS Code). Commands:
 ```
 mvnw.cmd spring-boot:run      # start the app → http://localhost:8080
-mvnw.cmd test                 # run tests
+mvnw.cmd test                 # run tests (also rewrites src/test/resources/vectors/)
+node --test src/test/js/      # JS engine against the shared vectors (run mvnw.cmd test first)
 ```
+The page opens with the JS engine by default ("engine: in the browser" in the toolbar). Add `?engine=remote` to use the Java engine in Spring Boot instead.
 
 ## Project layout (as built in step 1)
 ```
@@ -54,11 +56,18 @@ src/main/java/com/akshay/trainerkit/
     dto/ChipInfo, SimulateRequest, SimulateResponse (records)
 src/main/resources/static/
   index.html, style.css, app.js  // app.js is an ES module, sections numbered 1–7
+  engine/                        // JS port of the engine (standalone mode), one file per Java class:
+    level.js, union-find.js, terminals.js, chip.js, quad-gate-chip.js, sequential-chip.js,
+    chips/ic7400.js … ic74194.js, chip-library.js, wiring-check.js, simulator.js
+    local-engine.js              // port of SimulationController: listChips(), simulate(request)
 src/test/java/com/akshay/trainerkit/
   engine/chips/IC74xxTest + ChipTestSupport  // one truth-table test per IC
   engine/SimulatorTest                       // power, float, conflict, chaining, oscillation, bad input
   engine/WiringCheckTest                     // two drivers, reversed power, undriven wires
   api/SimulationControllerTest               // JSON shape via MockMvc
+  vectors/ExportVectorsTest                  // writes the shared vectors (see below)
+src/test/resources/vectors/      // terminals, chips, truth-tables, simulator .json + README.md (format)
+src/test/js/                     // Node tests of the JS engine: basics, chips, simulator (*.test.mjs)
 ```
 
 To add a new IC: write the class in `engine/chips/` (including its datasheet `PIN_LABELS`, pin 1 first, "/" = active LOW), add one line to `ChipLibrary.standard()`, add a truth-table test. `ChipLibraryTest` checks the labels of every chip. The frontend picks it up automatically from `/api/chips`.
@@ -138,6 +147,10 @@ Always double-check against the datasheet. Every IC must have a truth-table unit
 **Approach:** run the simulation in the browser by porting the engine to JavaScript. The app then becomes static files that are installed as a **PWA** (Progressive Web App).
 
 ### Plan
+**Progress (2026-12-16):** items 1–3 are ✅ done: the whole engine is ported, `app.js` has the seam, and all vectors pass in both languages (Java 56 tests, Node 59 tests). Checked in headless Chrome with the static files served by a plain file server (no Spring Boot): the 23 step-2 browser checks pass on both engines. Items 4–5 (PWA, GitHub Pages) are still to do.
+- Port notes: `ExportVectorsTest` writes 17 hand-written scenarios (every `SimulatorTest`/`WiringCheckTest` case, a latch, each sequential chip, two 7474s sharing a clock) plus 25 random boards (seed 20261216). The scenario tests were mutation-checked: breaking latch memory or the shared-clock rule in `simulator.js` makes them fail.
+- Found while porting: `Simulator.startingDrivers()` looped over `getOutputPins()` unsorted, and `Set.of(...)` iterates in a random order per JVM, so "Short circuit" warning text could vary between runs. Fixed with a `TreeSet` (both engines now sort output pins everywhere).
+
 1. **Port the engine to JS** in `src/main/resources/static/engine/`, mirroring the Java classes one-to-one: `level.js`, `chip.js`, `quad-gate-chip.js`, `sequential-chip.js`, `chips/ic7400.js` …, `chip-library.js`, `terminals.js`, `union-find.js`, `wiring-check.js`, `simulator.js`. Keep the same names, the same terminal IDs and the same propagation and sequential rules, so the two engines behave identically. Plain ES modules, no frameworks.
 2. **Put one seam in `app.js`**: an `engine` object with `listChips()` and `simulate(request)` that returns the same JSON shape as `/api/simulate`.
    - `localEngine`: calls the JS engine directly. This is the **default** in standalone mode.
@@ -154,14 +167,14 @@ Always double-check against the datasheet. Every IC must have a truth-table unit
 - Opening `index.html` by double-clicking (`file://`) does **not** work with ES modules (the browser blocks them). Use the installed PWA. For local testing use any static server, or keep using Spring Boot, which still serves the same files.
 - Java stays as the reference engine and for the tests. Don't delete it, and keep the two engines in sync: when a new IC is added, add it in **both** languages, plus a vector.
 - Port in small steps (Level/UnionFind/Terminals → gate chips → Simulator → sequential chips) and run the vectors after each step.
-- **Node.js is not installed** on Akshay's machine (see Session status). Either ask him to install Node LTS for the `node --test` vector tests, or run the vectors in a `tests.html` page in headless Chrome. Ask him which he prefers before choosing.
+- **Node.js v26.15.0 (LTS) is installed** (2026-12-16, via `winget install OpenJS.NodeJS.LTS`; Akshay chose Node over a `tests.html` page). Use it for the `node --test` vector tests. A shell opened before the install may not have it on PATH yet: then call `"C:\Program Files\nodejs\node.exe"` directly.
 - This is a good learning exercise, so explain how the Java and JS differ (records → plain objects, `Supplier<Chip>` → factory functions, enums → frozen objects) instead of silently translating.
 
 ## Session status (2026-12-16)
-- Pushed: `a1660a4` (SR-latch fix, pin diagram, Rotate button).
-- **Not committed yet:** Save, the landscape redo, all of step 2 (Load, Undo, `WiringCheck`) and the CLAUDE.md / `index.html` / `style.css` notes. Ask Akshay whether to commit them. `mvnw.cmd test`: 55 tests pass.
-- **Next task:** step 3, standalone mode (moved ahead of clocks and 7-segment on 2026-12-16). First ask Akshay: install Node LTS for `node --test`, or run the vectors in a `tests.html` page in headless Chrome?
-- Headless-Chrome check: no Node or `chromium-cli` on this machine. Drive Chrome over the DevTools protocol from PowerShell (`--headless=new --remote-debugging-port=…`, a `ClientWebSocket`, `Runtime.evaluate`, `Page.captureScreenshot`, `Browser.setDownloadBehavior` for downloads). The `python` command points at the Microsoft Store stub and sometimes fails, so don't rely on it.
+- Pushed: `b5d5ffa` (step 2: Save, Load, Undo, WiringCheck; landscape redo). Everything before it is pushed too.
+- **Not committed yet:** step 3 items 1–3 (JS engine in `static/engine/`, the seam in `app.js`, `ExportVectorsTest` + `src/test/resources/vectors/`, `src/test/js/`, the `TreeSet` fix in `Simulator.java`) and these CLAUDE.md notes (incl. Node). `mvnw.cmd test`: 56 pass; `node --test src/test/js/`: 59 pass. Ask Akshay whether to commit.
+- **Next task:** step 3 items 4–5: PWA (manifest, icons, service worker, iPhone meta tags) and the GitHub Pages workflow. Ask Akshay first: what the icon should look like, and confirm he wants the app public on GitHub Pages (enabling Pages is a repo setting only he can switch on).
+- Headless-Chrome check: no `chromium-cli` on this machine. Drive Chrome over the DevTools protocol from PowerShell (`--headless=new --remote-debugging-port=…`, a `ClientWebSocket`, `Runtime.evaluate`, `Page.captureScreenshot`, `Browser.setDownloadBehavior` for downloads). The `python` command points at the Microsoft Store stub and sometimes fails, so don't rely on it.
 
 ## Known issues and gotchas
 - **Apostrophe in the folder path** ("Akshay's stuff") breaks the default "only-script" `mvnw.cmd`. That's why the wrapper is the `bin` type (`mvn -N wrapper:wrapper -Dtype=bin`). Don't regenerate it with the default type.

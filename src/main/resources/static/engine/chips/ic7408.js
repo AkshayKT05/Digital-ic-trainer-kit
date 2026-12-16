@@ -1,0 +1,13 @@
+// Port of IC7408.java. Gates: (1,2→3), (4,5→6), (9,10→8), (12,13→11).
+
+import { QuadGateChip } from '../quad-gate-chip.js';
+
+export class IC7408 extends QuadGateChip {
+  constructor() {
+    super('7408', 'Quad 2-input AND', QuadGateChip.STANDARD_LAYOUT);
+  }
+
+  gate(a, b) {
+    return a && b;
+  }
+}
