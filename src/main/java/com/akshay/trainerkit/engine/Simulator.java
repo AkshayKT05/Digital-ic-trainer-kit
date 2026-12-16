@@ -170,6 +170,14 @@ public class Simulator {
         }
         addConflictWarnings(nets, fixedDrivers, chipDrivers, netLevels, warnings);
 
+        // The wiring check looks at how things are wired, not at the levels, so it also
+        // catches mistakes that only cause trouble after the next switch flip.
+        Map<String, Chip> chipsBySocket = new LinkedHashMap<>();
+        for (PlacedChip p : placed) {
+            chipsBySocket.put(p.socket(), p.chip());
+        }
+        warnings.addAll(WiringCheck.check(nets, chipsBySocket, netLevels));
+
         // ---- 7. Level of every terminal = level of its net -----------------------------
         Map<String, Level> levels = new LinkedHashMap<>();
         for (String terminal : Terminals.all()) {

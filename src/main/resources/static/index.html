@@ -11,7 +11,7 @@
     <h1>Digital IC Trainer Kit</h1>
     <button id="btn-rotate" type="button">Rotate to landscape</button>
     <button id="btn-clear" type="button">Clear wires</button>
-    <!-- Save / Load are roadmap step 2: see the TODOs in app.js. -->
+    <button id="btn-undo" type="button" title="Undo the last change (Ctrl+Z)">Undo</button>
     <button id="btn-save" type="button">Save</button>
     <button id="btn-load" type="button">Load</button>
     <input id="file-load" type="file" accept="application/json" hidden>
@@ -45,7 +45,8 @@
         <ul>
           <li>Pick an IC from a socket's dropdown.</li>
           <li>Click a terminal, then another, to connect a wire.</li>
-          <li>Click a wire to delete it. <kbd>Esc</kbd> cancels.</li>
+          <li>Click a wire to delete it. <kbd>Esc</kbd> cancels. <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes the last change.</li>
+          <li>Save downloads the board as a file; Load opens it again.</li>
           <li>Power the chip: 14-pin ICs usually use pin 14 for <b>+5V</b> and pin 7 for <b>GND</b>,
               16-pin ICs pin 16 and pin 8. The exceptions are 7483 (5 / 12) and 7476 (5 / 13).
               The warnings panel tells you the right pins.</li>

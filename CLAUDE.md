@@ -9,7 +9,7 @@
 A desktop **web app** that simulates the **Sastha's "Digital IC Trainer Kit"** used in his college lab.
 Reference photo of the real kit: `WhatsApp Image 2026-12-10 at 2.09.58 PM.jpeg` (in this folder). Copy its layout so the app feels familiar.
 
-- Runs **locally**. Today: a Java server on `localhost`, opened in the browser. Target: **standalone mode**, an installed app with no server to start (roadmap step 5, see "Standalone mode (Option 3)").
+- Runs **locally**. Today: a Java server on `localhost`, opened in the browser. Target: **standalone mode**, an installed app with no server to start (roadmap step 3, see "Standalone mode (Option 3)").
 - **Phone support is deferred.** Don't do mobile/touch work yet, but avoid choices that block it later (e.g. keep the UI usable with click-click instead of drag-only, and keep the board in a scalable SVG). PWA work is allowed only as part of standalone mode.
 
 ## Tech stack (decided)
@@ -48,6 +48,7 @@ src/main/java/com/akshay/trainerkit/
     UnionFind.java        // nets
     Simulator.java        // nets, drivers, propagation loop, warnings
     SimulationResult.java // record(levels, warnings, chipState)
+    WiringCheck.java      // static wiring warnings ("Wiring: ..."), called by Simulator
   api/
     SimulationController.java  // GET /api/chips, POST /api/simulate
     dto/ChipInfo, SimulateRequest, SimulateResponse (records)
@@ -56,6 +57,7 @@ src/main/resources/static/
 src/test/java/com/akshay/trainerkit/
   engine/chips/IC74xxTest + ChipTestSupport  // one truth-table test per IC
   engine/SimulatorTest                       // power, float, conflict, chaining, oscillation, bad input
+  engine/WiringCheckTest                     // two drivers, reversed power, undriven wires
   api/SimulationControllerTest               // JSON shape via MockMvc
 ```
 
@@ -103,46 +105,67 @@ To add a new IC: write the class in `engine/chips/` (including its datasheet `PI
 Always double-check against the datasheet. Every IC must have a truth-table unit test.
 
 ## Frontend behaviour
-- Draw the board as one scalable SVG (`viewBox`) laid out like the photo: switches on the left, the 4 sockets in the middle, output LEDs on the right, and the clock and 7-segment section at the bottom.
+- Draw the board as one scalable SVG (`viewBox`) laid out like the photo (portrait): switches on the left, the 4 sockets in the middle, output LEDs on the right, and the clock and 7-segment section at the bottom. **Look at the photo carefully, including which way its text reads**, before changing any layout.
 - **Wiring**: click a terminal (it gets highlighted), then click another to make a wire. Click a wire to delete it. Press Esc to cancel. Cycle the wire colours. Draw wires as slightly sagging curves.
 - Each socket has a dropdown to choose an IC (filled from `/api/chips`), or "empty".
 - After **every** change, `POST /api/simulate`. Then update the LEDs and colour the terminals (HIGH = red, LOW = dark, FLOAT = grey, CONFLICT = blinking orange). Show the warnings in a panel.
 - Buttons: Rotate (portrait ⇄ landscape), Clear wires, Save (download the board as JSON), Load (upload JSON).
-- **Orientation**: portrait copies the photo. Landscape (sockets in a 2×2 grid, S1 S2 / S3 S4) comes from the `LAYOUTS` table in `app.js`: every panel is drawn with portrait coordinates and `inPanel()` shifts it. Rotating redraws the board (nothing is drawn rotated, so text stays upright). The choice is kept in `localStorage`.
+- **Orientation**: Rotating redraws the board (nothing is drawn rotated, so text stays upright). The choice is kept in `localStorage`. Portrait = the photo as taken.
+- **Landscape** (redone 2026-12-16 in `drawLandscapeBoard()`, viewBox 1400 × 875; checked with headless Chrome screenshots in both orientations, with wires added before rotating). Each orientation has its own `drawPortraitBoard()` / `drawLandscapeBoard()`, and both share small helpers (`drawSwitch`, `drawPowerTerminal`, `makeChipGroup`, `addSocketSelect`, `socketColour`, `drawSevenSegmentPlaceholder(x,y,w,h)`, `drawTitlePanel(x,y,w,h)`). `drawSwitch()` stores each lever's on/off y in `switchLevers`, so `renderSwitch()` works in both layouts. The layout rules below are what it implements:
+  The photo was taken sideways: the kit's printed text ("SASTHA'S", "DIGITAL IC TRAINER KIT", pin numbers, GND/+5V) reads sideways, so the kit's real upright view is the photo turned 90° **anticlockwise**. Landscape must match that:
+  - **DIGITAL O/P along the top** (OUT1 left → OUT16 right; per column from the top: LED, terminal, number). Fixed power supply top-left.
+  - **DIGITAL INPUT along the bottom** (IN1 left → IN16 right; per column from the top: LED, terminal, switch, number).
+  - **S1 S2 S3 S4 side by side in one row in the middle, each socket upright ("portrait IC")**: notch at the top, pins 1→8 down the left column, pins 16→9 down the right column (i.e. 9 at the bottom right), +5V at the top, GND at the bottom, pin numbers outside the columns. This is exactly what the portrait socket becomes when turned anticlockwise.
+  - The rest goes around them: from the photo, manual clock and pulse generator on the left, clock generator and 7-segment display on the right, breadboard placeholder between the sockets and the outputs (or skip it, it's not in v1).
+  - As built: power supply top-left, title panel top-right, pulse generator and manual clock down the left, 7-segment and clock generator down the right, no breadboard in landscape. Input/output columns are 64 apart, centred on x = 700 (`landscapeColumnX(i)`).
 - **Pin diagram** (side panel): shows the selected socket's IC (selected by choosing an IC or clicking a chip; its socket outline turns yellow). Datasheet view, notch up, pin 1 top left. Pin colours are live levels; outputs are orange; "/" labels get a bar (active LOW).
 
 ## Roadmap
 1. ✅ **Skeleton** (done 2026-12-10): pom + wrapper, app class, `Level`, `Chip`, `Simulator`, the 6 gate ICs with tests, `/api/chips` and `/api/simulate`, and a board with switches, 4 sockets, LEDs and click-to-wire. 18 tests pass.
-2. Save/load, warnings panel, undo, a simple wiring check. ← next. A basic warnings panel and "Clear wires" already exist; **Save/Load are TODO stubs in `app.js` for Akshay to write** (hints are in the comments). Don't implement them unless he asks.
-3. Clocks (manual, pulse, generator with frequency) and sequential ICs. **Done:** engine support, 7474, 7476, 7495, 74194 (clock them with an input switch for now). Still to do: the clock terminals on the board, and the 7490/7493 counters.
-4. 7-segment displays (BCD input; add a 7447 decoder IC).
-5. **Standalone mode (no server)**: port the engine to JavaScript so the app runs without starting Spring Boot. See "Standalone mode (Option 3)" below.
-6. Later: phone support. Once step 5 is done, the installable PWA also works on phones, so the remaining work is mostly touch UI (tap-tap wiring, pinch-zoom). Landscape is already done (Rotate button).
+2. ✅ **Save/load, warnings panel, undo, a simple wiring check** (done 2026-12-16; checked in headless Chrome, 22 scripted checks incl. a 7474 through Undo and Load, in both orientations).
+   - **Save** downloads `state` as `board.json`. **Load** (`loadBoard()` → `onFileChosen()`) reads it back; `checkSavedBoard()` refuses bad files (not JSON, unknown IC, wire to an unknown terminal) with an alert and leaves the board alone.
+   - **Undo** (button + Ctrl+Z, max 50 steps): `rememberForUndo()` is called just *before* every change (switch, wire add/delete, Clear wires, IC change, Load). Undo and Load both go through `applyBoard()`. The chip memory (`chipState`/`chipOutputs`) is copied and restored *inside the simulation queue*, so undoing a clock edge gives the flip-flop its old memory without a fake edge.
+   - **Wiring check**: `engine/WiringCheck.java` (tests in `WiringCheckTest`), called at the end of `Simulator.simulate()`; its warnings start with "Wiring:". It reports two drivers on one net even while they agree (skipped if the net is already CONFLICT), reversed chip power, and wired nets that nothing drives. **Port it to JS in step 3** (`wiring-check.js`).
+3. **Standalone mode (no server)**: **moved up on 2026-12-16 (Akshay's choice)**, so the app becomes a real installable app, like https://arjunkannan475-bit.github.io/Overloadlog/ (a static, offline-first PWA on GitHub Pages: no backend, data stays in the browser). Port the engine to JavaScript so the app runs without starting Spring Boot. See "Standalone mode (Option 3)" below. Do this right after step 2.
+4. Clocks (manual, pulse, generator with frequency) and sequential ICs. **Done (Java):** engine support, 7474, 7476, 7495, 74194 (clock them with an input switch for now). Still to do: the clock terminals on the board, and the 7490/7493 counters. From step 3 on, every new IC goes into **both** engines.
+5. 7-segment displays (BCD input; add a 7447 decoder IC).
+6. Later: phone support. Once step 3 is done, the installable PWA also works on phones, so the remaining work is mostly touch UI (tap-tap wiring, pinch-zoom). Landscape is already done (Rotate button).
 
 ## Standalone mode (Option 3): run like a real app, no server
 **Goal:** Akshay double-clicks an icon and the board opens in its own window. No terminal, no `mvnw.cmd spring-boot:run`, and it works offline.
+**Model to copy:** https://arjunkannan475-bit.github.io/Overloadlog/: static files on GitHub Pages, all logic in the browser, add-to-home-screen, offline-first, and the user's data never leaves the browser.
 
 **Approach:** run the simulation in the browser by porting the engine to JavaScript. The app then becomes static files that are installed as a **PWA** (Progressive Web App).
 
 ### Plan
-1. **Port the engine to JS** in `src/main/resources/static/engine/`, mirroring the Java classes one-to-one: `level.js`, `chip.js`, `quad-gate-chip.js`, `sequential-chip.js`, `chips/ic7400.js` …, `chip-library.js`, `terminals.js`, `union-find.js`, `simulator.js`. Keep the same names, the same terminal IDs and the same propagation and sequential rules, so the two engines behave identically. Plain ES modules, no frameworks.
+1. **Port the engine to JS** in `src/main/resources/static/engine/`, mirroring the Java classes one-to-one: `level.js`, `chip.js`, `quad-gate-chip.js`, `sequential-chip.js`, `chips/ic7400.js` …, `chip-library.js`, `terminals.js`, `union-find.js`, `wiring-check.js`, `simulator.js`. Keep the same names, the same terminal IDs and the same propagation and sequential rules, so the two engines behave identically. Plain ES modules, no frameworks.
 2. **Put one seam in `app.js`**: an `engine` object with `listChips()` and `simulate(request)` that returns the same JSON shape as `/api/simulate`.
    - `localEngine`: calls the JS engine directly. This is the **default** in standalone mode.
    - `remoteEngine`: today's `fetch` calls to Spring Boot. Keep it for comparing results while porting.
    - Choose with `?engine=remote` in the URL. The rest of `app.js` must not know which engine is in use.
 3. **Keep both engines honest with shared test vectors**: a Java test exports the truth tables and `SimulatorTest` cases to `src/test/resources/vectors/*.json`. A Node test (`node --test`, no npm packages needed) runs the same vectors against the JS engine. If a vector fails in either language, that's a bug. Run both before saying the port works.
-4. **Make it a PWA**: `manifest.webmanifest` (name "IC Trainer Kit", icons, `display: standalone`) plus a small `service-worker.js` that caches every static file, so it works offline.
-5. **Host for free on GitHub Pages** from the existing repo (a GitHub Actions workflow publishes `src/main/resources/static/`). Akshay opens the link once in Chrome/Edge and clicks **Install**. After that it has its own window, Start menu entry and desktop icon, and it runs offline.
+4. **Make it a PWA**: `manifest.webmanifest` (name "IC Trainer Kit", short_name "IC Trainer", 192 px and 512 px icons, `display: standalone`, `start_url: "./"`, `scope: "./"`, theme colour = the board green) plus a small `service-worker.js` that caches every static file, so it works offline. Bump the cache name on every release so updates reach installed copies.
+   - **iPhone/iPad home screen** (Safari ignores parts of the manifest), in `index.html`: `<meta name="apple-mobile-web-app-capable" content="yes">`, `<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">`, `<meta name="apple-mobile-web-app-title" content="IC Trainer">`, `<link rel="apple-touch-icon" href="icons/icon-180.png">` (180 px), plus `<meta name="theme-color">` and a proper `<meta name="viewport">`.
+   - Use **relative paths** everywhere (`./app.js`, not `/app.js`), because GitHub Pages serves the app from `/<repo-name>/`, not from the root.
+5. **Host for free on GitHub Pages** from the existing repo (a GitHub Actions workflow publishes `src/main/resources/static/`). Akshay opens the link once in Chrome/Edge and clicks **Install**. After that it has its own window, Start menu entry and desktop icon, and it runs offline. On iPhone: Safari → Share → Add to Home Screen. On Android: Chrome → Install app.
+6. **Auto-save in the browser** (like Overloadlog, data never leaves the device): after every change, save the current board (`state`: sockets, switches, wires, chip memory) to `localStorage` under one key, e.g. `icTrainer.board.v1`, and restore it on startup. Wrap reads and writes in `try/catch` and fall back to an empty board if the saved data is missing or broken. Keep the version number in the key so the format can change later. Save/Load to a JSON file stays as the way to keep several circuits or share one. A "New board" button clears both the board and the auto-save (ask before clearing).
 
 ### Gotchas
 - Opening `index.html` by double-clicking (`file://`) does **not** work with ES modules (the browser blocks them). Use the installed PWA. For local testing use any static server, or keep using Spring Boot, which still serves the same files.
 - Java stays as the reference engine and for the tests. Don't delete it, and keep the two engines in sync: when a new IC is added, add it in **both** languages, plus a vector.
 - Port in small steps (Level/UnionFind/Terminals → gate chips → Simulator → sequential chips) and run the vectors after each step.
+- **Node.js is not installed** on Akshay's machine (see Session status). Either ask him to install Node LTS for the `node --test` vector tests, or run the vectors in a `tests.html` page in headless Chrome. Ask him which he prefers before choosing.
 - This is a good learning exercise, so explain how the Java and JS differ (records → plain objects, `Supplier<Chip>` → factory functions, enums → frozen objects) instead of silently translating.
+
+## Session status (2026-12-16)
+- Pushed: `a1660a4` (SR-latch fix, pin diagram, Rotate button).
+- **Not committed yet:** Save, the landscape redo, all of step 2 (Load, Undo, `WiringCheck`) and the CLAUDE.md / `index.html` / `style.css` notes. Ask Akshay whether to commit them. `mvnw.cmd test`: 55 tests pass.
+- **Next task:** step 3, standalone mode (moved ahead of clocks and 7-segment on 2026-12-16). First ask Akshay: install Node LTS for `node --test`, or run the vectors in a `tests.html` page in headless Chrome?
+- Headless-Chrome check: no Node or `chromium-cli` on this machine. Drive Chrome over the DevTools protocol from PowerShell (`--headless=new --remote-debugging-port=…`, a `ClientWebSocket`, `Runtime.evaluate`, `Page.captureScreenshot`, `Browser.setDownloadBehavior` for downloads). The `python` command points at the Microsoft Store stub and sometimes fails, so don't rely on it.
 
 ## Known issues and gotchas
 - **Apostrophe in the folder path** ("Akshay's stuff") breaks the default "only-script" `mvnw.cmd`. That's why the wrapper is the `bin` type (`mvn -N wrapper:wrapper -Dtype=bin`). Don't regenerate it with the default type.
-- Click-wiring was only checked by rendering the page, not by an automated click test.
+- Click-wiring is checked by a scripted browser test (dispatched clicks on the `.terminal-hit` circles over DevTools), not by a test in the repo.
 - The `Mockito is currently self-attaching` / dynamic agent warnings during `mvnw.cmd test` are harmless noise from `spring-boot-starter-test`.
 
 ## Git / GitHub

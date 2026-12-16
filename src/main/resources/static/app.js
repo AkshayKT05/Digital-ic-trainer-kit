@@ -37,31 +37,13 @@ const state = {
 };
 
 /**
- * Where the panels go in each orientation. Every panel is drawn with its PORTRAIT
- * coordinates; in landscape some panels are shifted by [dx, dy] (see inPanel()).
- * The breadboard placeholder changes shape, so it gets a full rectangle [x, y, width, height].
+ * Size of the board (the SVG viewBox) in each orientation.
+ * Portrait = the photo as it was taken. Landscape = the kit's real upright view
+ * (the photo turned 90° anticlockwise, so the printed text reads normally).
  */
-const LAYOUTS = {
-  portrait: {
-    width: 1000,
-    height: 1300,
-    shift: {},                          // nothing moves: this is the photo of the kit
-    breadboard: [715, 260, 140, 740],
-  },
-  landscape: {
-    width: 1300,
-    height: 1070,
-    shift: {
-      // Sockets in a 2 x 2 grid, read like a page: S1 S2 on top, S3 S4 below.
-      S2: [445, -315], S3: [0, -315], S4: [445, -630],
-      power: [300, 0], outputs: [300, 0], // outputs on the far right
-      clockGen: [245, -400],            // the rest goes in a row under the sockets
-      pulse: [-210, 640],
-      sevenSeg: [-60, -350],
-      title: [-60, -350],
-    },
-    breadboard: [930, 660, 215, 390],
-  },
+const BOARD_SIZES = {
+  portrait: { width: 1000, height: 1300 },
+  landscape: { width: 1400, height: 875 },
 };
 
 let nextColourIndex = 0;
@@ -75,16 +57,13 @@ const chipCatalog = new Map(); // chip id -> { id, name, pinCount, vccPin, gndPi
 const terminals = new Map(); // id -> { x, y, hole, hit }   (x, y in board coordinates)
 const inputLeds = [];        // SVG circles, index 0 = IN1
 const outputLeds = [];       // SVG circles, index 0 = OUT1
-const switchLevers = [];     // SVG rects, index 0 = switch 1
+const switchLevers = [];     // index 0 = switch 1: { lever, onY, offY } (see drawSwitch())
 const chipGraphics = {};     // socket -> { group, label }
 const socketSelects = {};    // socket -> <select>
 const socketPanels = {};     // socket -> panel outline (highlighted when selected)
 
 const board = document.getElementById('board');
 const layers = {};           // base, wires, preview, hits (drawn in this order)
-
-// How far the panel being drawn is shifted (set by inPanel(), used by addTerminal()).
-let panelShift = { dx: 0, dy: 0 };
 
 // ---------- 2. Small SVG helpers ----------
 
@@ -128,9 +107,8 @@ function addTerminal(id, x, y, colour) {
     onTerminalClick(id);
   });
 
-  // The panel's group is shifted, but wires are drawn outside it, so store the
-  // position in board coordinates.
-  terminals.set(id, { x: x + panelShift.dx, y: y + panelShift.dy, hole, hit });
+  // Remember where it is, so wires can be drawn to it.
+  terminals.set(id, { x, y, hole, hit });
 }
 
 function addLed(x, y, colour) {
@@ -138,13 +116,15 @@ function addLed(x, y, colour) {
 }
 
 // ---------- 3. Drawing the board ----------
-// Coordinates are in viewBox units. The drawing functions use the PORTRAIT layout
-// (1000 x 1300, like the photo of the kit); in landscape, inPanel() shifts whole panels.
+// Coordinates are in viewBox units. Each orientation has its own drawing function
+// (drawPortraitBoard / drawLandscapeBoard) that decides WHERE each part goes. Both
+// use the same small helpers (drawSwitch, addSocketSelect, …) to draw the parts.
+// Nothing is drawn rotated, so all text stays upright.
 
 /** Draws (or redraws) the whole board in the current orientation. */
 function drawBoard() {
-  const layout = LAYOUTS[orientation];
-  board.setAttribute('viewBox', `0 0 ${layout.width} ${layout.height}`);
+  const { width, height } = BOARD_SIZES[orientation];
+  board.setAttribute('viewBox', `0 0 ${width} ${height}`);
   board.replaceChildren();
   terminals.clear();
 
@@ -153,46 +133,16 @@ function drawBoard() {
   layers.preview = svg('g', {}, board);
   layers.hits = svg('g', {}, board);
 
-  svg('rect', { x: 5, y: 5, width: layout.width - 10, height: layout.height - 10, rx: 14, class: 'pcb' },
-    layers.base);
+  svg('rect', { x: 5, y: 5, width: width - 10, height: height - 10, rx: 14, class: 'pcb' }, layers.base);
 
-  // Left column
-  inPanel('manualClock', () => drawFuturePanel(20, 20, 230, 140, 'MANUAL CLOCK', 'phase 3'));
-  inPanel('inputs', drawDigitalInputs);
-  inPanel('clockGen', () => drawFuturePanel(20, 1060, 230, 220, 'CLOCK GENERATOR', 'phase 3'));
-
-  // The four IC sockets
-  SOCKETS.forEach((socket, index) => inPanel(socket, () => drawSocket(socket, index)));
-
-  // Right side
-  inPanel('pulse', () => drawFuturePanel(715, 20, 140, 230, 'PULSE GEN.', 'phase 3'));
-  inPanel('power', drawPowerSupply);
-  const [bx, by, bw, bh] = layout.breadboard;
-  drawFuturePanel(bx, by, bw, bh, 'BREADBOARD', 'not in v1');
-  inPanel('outputs', drawDigitalOutputs);
-  inPanel('sevenSeg', drawSevenSegmentPlaceholder);
-  inPanel('title', drawTitlePanel);
+  if (orientation === 'portrait') {
+    drawPortraitBoard();
+  } else {
+    drawLandscapeBoard();
+  }
 }
 
-/**
- * Runs a panel's drawing function inside a group that is moved by the panel's shift for
- * the current orientation. So one drawing function serves both layouts.
- */
-function inPanel(name, draw) {
-  const [dx, dy] = LAYOUTS[orientation].shift[name] || [0, 0];
-  const outerBase = layers.base;
-  const outerHits = layers.hits;
-  const transform = `translate(${dx} ${dy})`;
-  layers.base = svg('g', { transform }, outerBase);
-  layers.hits = svg('g', { transform }, outerHits); // the click circles must move too
-  panelShift = { dx, dy };
-
-  draw();
-
-  layers.base = outerBase;
-  layers.hits = outerHits;
-  panelShift = { dx: 0, dy: 0 };
-}
+// ----- Shared helpers (used by both layouts) -----
 
 /** A dashed panel for parts of the kit that later roadmap steps will build. */
 function drawFuturePanel(x, y, width, height, title, note) {
@@ -201,33 +151,141 @@ function drawFuturePanel(x, y, width, height, title, note) {
   label(x + width / 2, y + height / 2 + 14, `(${note})`, 'small muted');
 }
 
-function drawDigitalInputs() {
+/**
+ * One toggle switch centred on (cx, cy): a base plate and a red lever that sits
+ * up (ON) or down (OFF). We store the lever's two y positions, so renderSwitch()
+ * works in any layout without knowing where the switch was drawn.
+ */
+function drawSwitch(index, cx, cy) {
+  const group = svg('g', { class: 'switch' }, layers.base);
+  svg('rect', { x: cx - 15, y: cy - 14, width: 30, height: 28, rx: 5, class: 'switch-base' }, group);
+  const lever = svg('rect', { x: cx - 6, y: cy + 2, width: 12, height: 20, rx: 5, class: 'switch-lever' }, group);
+  svg('title', {}, group).textContent = `Switch ${index + 1}`;
+  group.addEventListener('click', () => toggleSwitch(index));
+  switchLevers[index] = { lever, onY: cy - 22, offY: cy + 2 };
+}
+
+/** A power terminal with its name written under it. */
+function drawPowerTerminal(id, x, y, text) {
+  addTerminal(id, x, y, id.endsWith('GND') ? '#222' : '#d32f2f');
+  label(x, y + 32, text, 'small');
+}
+
+/**
+ * Makes the (still empty) group for the chip in a socket. It is hidden while the socket
+ * is empty, and clicking it shows the chip in the pin diagram. The caller draws the chip
+ * body into the group, then registers it with chipGraphics[socket] = { group, label }.
+ */
+function makeChipGroup(socket) {
+  const group = svg('g', { visibility: 'hidden' }, layers.base);
+  svg('title', {}, group).textContent = 'Click to show the pin diagram';
+  group.addEventListener('click', (event) => {
+    event.stopPropagation(); // don't let the board's click handler run too
+    selectSocket(socket);
+  });
+  return group;
+}
+
+/**
+ * The dropdown to choose a socket's IC. foreignObject lets us put a normal HTML <select>
+ * inside the SVG, and it scales together with the board.
+ */
+function addSocketSelect(socket, x, y, width) {
+  const holder = svg('foreignObject', { x, y, width, height: 30 }, layers.base);
+  const select = document.createElementNS(XHTML_NS, 'select');
+  select.className = 'socket-select';
+  select.addEventListener('change', () => {
+    rememberForUndo();
+    state.sockets[socket] = select.value || null;
+    forgetChipMemory(socket); // a new chip starts with empty memory
+    updateChipGraphic(socket);
+    selectSocket(socket);
+    simulate();
+  });
+  select.addEventListener('focus', () => selectSocket(socket));
+  holder.appendChild(select);
+  socketSelects[socket] = select;
+}
+
+/** Sockets S2 and S3 are yellow on the real kit, S1 and S4 blue. */
+function socketColour(index) {
+  return index === 1 || index === 2 ? '#f2c500' : '#1f5fd1';
+}
+
+/** Forgets the flip-flop memory and the last output levels of the chip in a socket. */
+function forgetChipMemory(socket) {
+  delete state.chipState[socket];
+  for (const terminal of Object.keys(state.chipOutputs)) {
+    if (terminal.startsWith(`${socket}.`)) {
+      delete state.chipOutputs[terminal];
+    }
+  }
+}
+
+function drawSevenSegmentPlaceholder(x, y, width, height) {
+  panel(x, y, width, height, true);
+  const cx = x + width / 2;
+  label(cx, y + 25, '7 SEGMENT', 'small muted');
+  label(cx, y + 40, 'DISPLAY', 'small muted');
+  // Two dim "8" digits as a preview of roadmap step 4.
+  for (const digitX of [cx - 45, cx + 5]) {
+    svg('rect', { x: digitX, y: y + 70, width: 40, height: 64, rx: 3, fill: '#333' }, layers.base);
+    label(digitX + 20, y + 116, '8', 'title muted');
+  }
+  label(cx, y + 170, '(phase 4)', 'small muted');
+}
+
+function drawTitlePanel(x, y, width, height) {
+  panel(x, y, width, height);
+  const cx = x + width / 2;
+  const middle = y + height / 2;
+  ['DIGITAL', 'IC', 'TRAINER', 'KIT'].forEach((word, i) => {
+    label(cx, middle - 50 + i * 24, word, 'title');
+  });
+  label(cx, middle + 62, 'simulator', 'small muted');
+}
+
+// ----- Portrait layout (1000 x 1300): the photo as it was taken -----
+
+function drawPortraitBoard() {
+  // Left column
+  drawFuturePanel(20, 20, 230, 140, 'MANUAL CLOCK', 'phase 3');
+  drawPortraitInputs();
+  drawFuturePanel(20, 1060, 230, 220, 'CLOCK GENERATOR', 'phase 3');
+
+  // The four IC sockets, one under the other
+  SOCKETS.forEach((socket, index) => drawSocket(socket, index));
+
+  // Right side
+  drawFuturePanel(715, 20, 140, 230, 'PULSE GEN.', 'phase 3');
+  drawPortraitPowerSupply();
+  drawFuturePanel(715, 260, 140, 740, 'BREADBOARD', 'not in v1');
+  drawPortraitOutputs();
+  drawSevenSegmentPlaceholder(715, 1010, 140, 270);
+  drawTitlePanel(865, 1010, 115, 270);
+}
+
+/** DIGITAL INPUT: 16 rows, each: number, switch, terminal, LED. */
+function drawPortraitInputs() {
   panel(20, 170, 230, 880);
   label(135, 195, 'DIGITAL INPUT', 'title');
 
   for (let i = 0; i < SWITCH_COUNT; i++) {
     const y = 230 + i * 51;
     label(38, y + 4, String(i + 1), 'small');
-
-    // Toggle switch: a base plate and a red lever that moves up (ON) or down (OFF).
-    const group = svg('g', { class: 'switch' }, layers.base);
-    svg('rect', { x: 65, y: y - 14, width: 30, height: 28, rx: 5, class: 'switch-base' }, group);
-    switchLevers[i] = svg('rect', { x: 74, y: y + 2, width: 12, height: 20, rx: 5, class: 'switch-lever' }, group);
-    svg('title', {}, group).textContent = `Switch ${i + 1}`;
-    group.addEventListener('click', () => toggleSwitch(i));
-
+    drawSwitch(i, 80, y);
     addTerminal(`IN${i + 1}`, 145, y, '#2e9e4f');
     inputLeds[i] = addLed(205, y, 'green');
   }
 }
 
 /**
- * One IC socket block. Like the photo: the top row is numbered 8..1 (left to right),
+ * One IC socket block, as in the photo: the top row is numbered 8..1 (left to right),
  * the bottom row 9..16, so the pins go round anticlockwise. GND on the left, +5V on the right.
  */
 function drawSocket(socket, index) {
   const top = 20 + index * 315;
-  const colour = index === 1 || index === 2 ? '#f2c500' : '#1f5fd1'; // yellow / blue, like the kit
+  const colour = socketColour(index);
   socketPanels[socket] = panel(265, top, 435, 305);
 
   for (let j = 0; j < 8; j++) {
@@ -254,57 +312,27 @@ function drawSocket(socket, index) {
     svg('rect', { x: 413 + h * 18, y: top + 160, width: 8, height: 8, class: 'zif-hole' }, layers.base);
   }
 
-  // The chip (hidden while the socket is empty). The notch is on the pin-1 side (right).
-  const group = svg('g', { visibility: 'hidden' }, layers.base);
+  // The chip, lying on its side. The notch is on the pin-1 side (right).
+  const group = makeChipGroup(socket);
   svg('rect', { x: 408, y: top + 115, width: 148, height: 50, rx: 3, class: 'chip-body' }, group);
   svg('circle', { cx: 556, cy: top + 140, r: 8, fill: '#7fd3c8' }, group);
   svg('circle', { cx: 540, cy: top + 124, r: 3, fill: '#888' }, group); // pin-1 dot
   const chipLabel = svg('text', { x: 478, y: top + 146, class: 'chip-label' }, group);
-  svg('title', {}, group).textContent = 'Click to show the pin diagram';
-  group.addEventListener('click', (event) => {
-    event.stopPropagation(); // don't let the board's click handler run too
-    selectSocket(socket);
-  });
   chipGraphics[socket] = { group, label: chipLabel };
 
-  // Dropdown to choose the IC. foreignObject lets us put a normal HTML <select> inside the SVG,
-  // and it scales together with the board.
-  const holder = svg('foreignObject', { x: 412, y: top + 185, width: 140, height: 30 }, layers.base);
-  const select = document.createElementNS(XHTML_NS, 'select');
-  select.className = 'socket-select';
-  select.addEventListener('change', () => {
-    state.sockets[socket] = select.value || null;
-    forgetChipMemory(socket); // a new chip starts with empty memory
-    updateChipGraphic(socket);
-    selectSocket(socket);
-    simulate();
-  });
-  select.addEventListener('focus', () => selectSocket(socket));
-  holder.appendChild(select);
-  socketSelects[socket] = select;
+  addSocketSelect(socket, 412, top + 185, 140);
 }
 
-/** Forgets the flip-flop memory and the last output levels of the chip in a socket. */
-function forgetChipMemory(socket) {
-  delete state.chipState[socket];
-  for (const terminal of Object.keys(state.chipOutputs)) {
-    if (terminal.startsWith(`${socket}.`)) {
-      delete state.chipOutputs[terminal];
-    }
-  }
-}
-
-function drawPowerSupply() {
+function drawPortraitPowerSupply() {
   panel(865, 20, 115, 230);
   label(922, 45, 'FIXED POWER', 'small');
   label(922, 60, 'SUPPLY', 'small');
-  addTerminal('VCC', 922, 105, '#d32f2f');
-  label(922, 137, '+5V', 'small');
-  addTerminal('GND', 922, 185, '#222');
-  label(922, 217, 'GND', 'small');
+  drawPowerTerminal('VCC', 922, 105, '+5V');
+  drawPowerTerminal('GND', 922, 185, 'GND');
 }
 
-function drawDigitalOutputs() {
+/** DIGITAL O/P: 16 rows, each: number, terminal, LED. */
+function drawPortraitOutputs() {
   panel(865, 260, 115, 740);
   label(922, 285, 'DIGITAL O/P', 'title');
   for (let i = 0; i < OUTPUT_COUNT; i++) {
@@ -315,39 +343,140 @@ function drawDigitalOutputs() {
   }
 }
 
-function drawSevenSegmentPlaceholder() {
-  panel(715, 1010, 140, 270, true);
-  label(785, 1035, '7 SEGMENT', 'small muted');
-  label(785, 1050, 'DISPLAY', 'small muted');
-  // Two dim "8" digits as a preview of roadmap step 4.
-  for (const x of [740, 790]) {
-    svg('rect', { x, y: 1080, width: 40, height: 64, rx: 3, fill: '#333' }, layers.base);
-    label(x + 20, 1126, '8', 'title muted');
-  }
-  label(785, 1180, '(phase 4)', 'small muted');
+// ----- Landscape layout (1400 x 875): the kit's upright view -----
+// The photo turned 90° anticlockwise: outputs along the top, inputs along the bottom,
+// S1..S4 side by side in the middle, each socket standing upright (notch at the top).
+//
+//   x:   20 ... 150 | 162 ...................................... 1238 | 1250 ... 1380
+//   y  20..185      | power    | DIGITAL O/P (16 columns)              | title
+//   y 197..632      | pulse /  | S1 | S2 | S3 | S4  (upright sockets)  | 7-segment /
+//   y 644..854      | manual   | DIGITAL INPUT (16 columns)            | clock gen.
+//                   | clock    |                                       |
+
+const LANDSCAPE_CENTRE_X = 700;     // the input and output rows are centred on this
+const LANDSCAPE_COLUMN_STEP = 64;   // distance between two input (or output) columns
+
+/** x of input/output column i (0 = IN1 / OUT1, on the left). */
+function landscapeColumnX(i) {
+  return LANDSCAPE_CENTRE_X + (i - 7.5) * LANDSCAPE_COLUMN_STEP;
 }
 
-function drawTitlePanel() {
-  panel(865, 1010, 115, 270);
-  ['DIGITAL', 'IC', 'TRAINER', 'KIT'].forEach((word, i) => {
-    label(922, 1090 + i * 24, word, 'title');
-  });
-  label(922, 1210, 'simulator', 'small muted');
+function drawLandscapeBoard() {
+  // Top row
+  drawLandscapePowerSupply(20, 20);
+  drawLandscapeOutputs(162, 20);
+  drawTitlePanel(1250, 20, 130, 165);
+
+  // Left column
+  drawFuturePanel(20, 197, 130, 323, 'PULSE GEN.', 'phase 3');
+  drawFuturePanel(20, 532, 130, 322, 'MANUAL CLOCK', 'phase 3');
+
+  // The four sockets side by side
+  SOCKETS.forEach((socket, index) => drawUprightSocket(socket, index, 162 + index * 272, 197));
+
+  // Right column
+  drawSevenSegmentPlaceholder(1250, 197, 130, 323);
+  drawFuturePanel(1250, 532, 130, 322, 'CLOCK GEN.', 'phase 3');
+
+  // Bottom row
+  drawLandscapeInputs(162, 644);
+}
+
+function drawLandscapePowerSupply(x, y) {
+  panel(x, y, 130, 165);
+  label(x + 65, y + 22, 'FIXED POWER', 'small');
+  label(x + 65, y + 36, 'SUPPLY', 'small');
+  drawPowerTerminal('VCC', x + 35, y + 85, '+5V');
+  drawPowerTerminal('GND', x + 95, y + 85, 'GND');
+}
+
+/** DIGITAL O/P along the top. Each column, from the top: LED, terminal, number. */
+function drawLandscapeOutputs(x, y) {
+  panel(x, y, 1076, 165);
+  label(LANDSCAPE_CENTRE_X, y + 22, 'DIGITAL O/P', 'title');
+  for (let i = 0; i < OUTPUT_COUNT; i++) {
+    const cx = landscapeColumnX(i);
+    outputLeds[i] = addLed(cx, y + 50, 'red');
+    addTerminal(`OUT${i + 1}`, cx, y + 92, '#c62828');
+    label(cx, y + 135, String(i + 1), 'small');
+  }
+}
+
+/** DIGITAL INPUT along the bottom. Each column, from the top: LED, terminal, switch, number. */
+function drawLandscapeInputs(x, y) {
+  panel(x, y, 1076, 210);
+  label(LANDSCAPE_CENTRE_X, y + 22, 'DIGITAL INPUT', 'title');
+  for (let i = 0; i < SWITCH_COUNT; i++) {
+    const cx = landscapeColumnX(i);
+    inputLeds[i] = addLed(cx, y + 46, 'green');
+    addTerminal(`IN${i + 1}`, cx, y + 84, '#2e9e4f');
+    drawSwitch(i, cx, y + 146);
+    label(cx, y + 196, String(i + 1), 'small');
+  }
+}
+
+/**
+ * One IC socket standing upright, like a chip in a datasheet ("portrait IC"): this is the
+ * portrait socket turned anticlockwise. Notch and +5V at the top, GND at the bottom,
+ * pins 1..8 down the left column and 16..9 down the right column (pin 9 bottom right).
+ * Pin numbers are written outside the columns. The panel is 260 wide and 435 high.
+ */
+function drawUprightSocket(socket, index, x, y) {
+  const colour = socketColour(index);
+  const cx = x + 130; // middle of the panel
+  socketPanels[socket] = panel(x, y, 260, 435);
+
+  // Row r (0 = top) is 52 units below the row above it.
+  const rowY = (r) => y + 36 + r * 52;
+  for (let r = 0; r < 8; r++) {
+    const leftPin = r + 1;   // 1, 2, ..., 8   (top to bottom)
+    const rightPin = 16 - r; // 16, 15, ..., 9 (top to bottom)
+    label(x + 14, rowY(r) + 4, String(leftPin), 'small');
+    addTerminal(`${socket}.P${leftPin}`, x + 40, rowY(r), colour);
+    addTerminal(`${socket}.P${rightPin}`, x + 220, rowY(r), colour);
+    label(x + 248, rowY(r) + 4, String(rightPin), 'small');
+  }
+
+  // +5V at the top (level with pin 1), GND at the bottom (level with pin 8).
+  addTerminal(`${socket}.VCC`, cx, rowY(0), '#d32f2f');
+  label(cx, rowY(0) + 32, '+5V', 'small');
+  addTerminal(`${socket}.GND`, cx, rowY(7), '#222');
+  label(cx, rowY(7) - 24, 'GND', 'small');
+
+  // The ZIF socket, standing up, with two columns of holes.
+  const zifX = cx - 35;
+  const zifY = y + 85;
+  svg('rect', { x: zifX, y: zifY, width: 70, height: 160, rx: 4, class: 'zif' }, layers.base);
+  for (let h = 0; h < 8; h++) {
+    svg('rect', { x: zifX + 7, y: zifY + 11 + h * 18, width: 8, height: 8, class: 'zif-hole' }, layers.base);
+    svg('rect', { x: zifX + 55, y: zifY + 11 + h * 18, width: 8, height: 8, class: 'zif-hole' }, layers.base);
+  }
+
+  // The chip, standing up: notch at the top, pin-1 dot at the top left.
+  const group = makeChipGroup(socket);
+  svg('rect', { x: cx - 30, y: zifY + 5, width: 60, height: 150, rx: 3, class: 'chip-body' }, group);
+  svg('circle', { cx, cy: zifY + 5, r: 8, fill: '#7fd3c8' }, group);
+  svg('circle', { cx: cx - 21, cy: zifY + 19, r: 3, fill: '#888' }, group); // pin-1 dot
+  const chipLabel = svg('text', { x: cx, y: zifY + 86, class: 'chip-label' }, group);
+  chipGraphics[socket] = { group, label: chipLabel };
+
+  addSocketSelect(socket, cx - 70, y + 258, 140);
+  label(cx, y + 318, socket, 'title');
 }
 
 // ---------- Updating drawn parts ----------
 
 function toggleSwitch(index) {
+  rememberForUndo();
   state.switches[index] = !state.switches[index];
   renderSwitch(index);
   simulate();
 }
 
 function renderSwitch(index) {
-  const lever = switchLevers[index];
-  const rowY = 230 + index * 51;
-  // ON = lever up, OFF = lever down.
-  lever.setAttribute('y', state.switches[index] ? rowY - 22 : rowY + 2);
+  // drawSwitch() remembered where the lever goes for ON (up) and OFF (down).
+  const { lever, onY, offY } = switchLevers[index];
+  lever.setAttribute('y', state.switches[index] ? onY : offY);
 }
 
 function updateChipGraphic(socket) {
@@ -522,6 +651,7 @@ function addWire(a, b) {
   if (exists) {
     return;
   }
+  rememberForUndo();
   const colour = WIRE_COLOURS[nextColourIndex % WIRE_COLOURS.length];
   nextColourIndex++;
   state.wires.push({ a, b, colour });
@@ -530,6 +660,7 @@ function addWire(a, b) {
 }
 
 function deleteWire(wire) {
+  rememberForUndo();
   state.wires = state.wires.filter((w) => w !== wire);
   renderWires();
   simulate();
@@ -677,34 +808,186 @@ async function loadChips() {
 // ---------- 6. Toolbar buttons ----------
 
 function clearWires() {
+  if (state.wires.length === 0) {
+    return; // nothing to clear, so nothing to undo either
+  }
+  rememberForUndo();
   state.wires = [];
   clearSelection();
   renderWires();
   simulate();
 }
 
-// TODO(Akshay) — roadmap step 2: Save the board as a JSON file.
-// Hints:
-//   - JSON.stringify(state, null, 2) gives you the text.
-//   - new Blob([text], { type: 'application/json' }) wraps it as a file.
-//   - Create an <a> element, set a.href = URL.createObjectURL(blob) and
-//     a.download = 'board.json', then call a.click().
+/**
+ * Downloads the whole board as "board.json": the chips in the sockets, the switch
+ * positions, the wires (with their colours) and the chip memory (chipState and
+ * chipOutputs), so flip-flops and latches come back with the same values.
+ * LED colours and warnings are not saved: the server recalculates them after a Load.
+ */
 function saveBoard() {
-  alert('Save is not implemented yet. See the TODO in app.js.');
+  // 1. The board as JSON text. "null, 2" indents it by 2 spaces, so the file is readable.
+  const text = JSON.stringify(state, null, 2);
+
+  // 2. Wrap the text as an in-memory file (a Blob).
+  const blob = new Blob([text], { type: 'application/json' });
+
+  // 3. Browsers only download through links, so make a hidden link to the Blob and click it.
+  //    The "download" attribute makes the browser save the file instead of opening it.
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'board.json';
+  link.click();
+
+  // 4. Free the temporary URL. We wait one tick so the download has surely started.
+  setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
-// TODO(Akshay) — roadmap step 2: Load a board from a JSON file.
-// Hints:
-//   - The hidden <input id="file-load" type="file"> is already in index.html.
-//     Call fileInput.click() here, and listen for its 'change' event.
-//   - await file.text() gives you the contents; JSON.parse() turns it into an object.
-//   - Copy sockets / switches / wires into `state` (check they look valid first!).
-//     Set state.chipState and state.chipOutputs to the saved ones, or to {} if the
-//     file has none.
-//     Then set each socketSelects[s].value, then call renderSwitch(i) for every switch,
-//     updateChipGraphic(s) for every socket, renderWires() and simulate().
+// ----- Load -----
+
+const fileInput = document.getElementById('file-load');
+
+/** The Load button opens the browser's file picker (the hidden <input type="file">). */
 function loadBoard() {
-  alert('Load is not implemented yet. See the TODO in app.js.');
+  fileInput.value = ''; // so picking the same file twice still fires 'change'
+  fileInput.click();
+}
+
+/** Runs when a file was picked: read it, check it, and put it on the board. */
+async function onFileChosen() {
+  const file = fileInput.files[0];
+  if (!file) {
+    return; // the user closed the picker without choosing
+  }
+  try {
+    const text = await file.text();     // the file's contents as a string
+    const saved = JSON.parse(text);     // throws if it is not valid JSON
+    const board = checkSavedBoard(saved); // throws if it is not a board
+    rememberForUndo();                  // a Load can be undone too
+    applyBoard(board);
+  } catch (error) {
+    alert(`Could not load "${file.name}": ${error.message}`);
+  }
+}
+
+/**
+ * Checks that a loaded object really is a board, and returns a clean copy of it.
+ * A file can contain anything, so we never copy it into `state` unchecked: one bad
+ * wire (e.g. to a terminal that doesn't exist) would break renderWires().
+ * Throws an Error with a readable message if something is wrong.
+ */
+function checkSavedBoard(saved) {
+  if (typeof saved !== 'object' || saved === null) {
+    throw new Error('the file does not contain a board');
+  }
+
+  // Sockets: each one empty (null) or a chip we know.
+  const sockets = {};
+  const savedSockets = saved.sockets || {};
+  for (const socket of SOCKETS) {
+    const chipId = savedSockets[socket] || null;
+    if (chipId !== null && !chipCatalog.has(chipId)) {
+      throw new Error(`${socket} holds an unknown IC "${chipId}"`);
+    }
+    sockets[socket] = chipId;
+  }
+
+  // Switches: 16 true/false values. A missing one counts as off.
+  const savedSwitches = Array.isArray(saved.switches) ? saved.switches : [];
+  const switches = [];
+  for (let i = 0; i < SWITCH_COUNT; i++) {
+    switches.push(savedSwitches[i] === true);
+  }
+
+  // Wires: both ends must be terminals that exist on the board.
+  const savedWires = Array.isArray(saved.wires) ? saved.wires : [];
+  const wires = [];
+  for (const wire of savedWires) {
+    if (!wire || !terminals.has(wire.a) || !terminals.has(wire.b)) {
+      throw new Error(`it has a wire to an unknown terminal: ${JSON.stringify(wire)}`);
+    }
+    const colour = typeof wire.colour === 'string' ? wire.colour : WIRE_COLOURS[0];
+    wires.push({ a: wire.a, b: wire.b, colour });
+  }
+
+  // Memory is optional: old files (or hand-written ones) may not have it.
+  const chipState = typeof saved.chipState === 'object' && saved.chipState !== null ? saved.chipState : {};
+  const chipOutputs = typeof saved.chipOutputs === 'object' && saved.chipOutputs !== null ? saved.chipOutputs : {};
+
+  return { sockets, switches, wires, chipState, chipOutputs };
+}
+
+/**
+ * Puts a whole board (from a file, or from the undo history) into `state` and redraws
+ * everything that depends on it. Load and Undo both use this.
+ */
+function applyBoard(board) {
+  clearSelection(); // a half-made wire makes no sense on a different board
+
+  state.sockets = { ...board.sockets };
+  state.switches = [...board.switches];
+  state.wires = board.wires.map((w) => ({ ...w }));
+
+  for (const socket of SOCKETS) {
+    socketSelects[socket].value = state.sockets[socket] || '';
+    updateChipGraphic(socket);
+  }
+  for (let i = 0; i < SWITCH_COUNT; i++) {
+    renderSwitch(i);
+  }
+  renderWires();
+  renderPinDiagram();
+
+  // The chip memory must be set INSIDE the simulation queue. A request that is still
+  // on its way would otherwise overwrite it with its reply when it arrives.
+  simulationQueue = simulationQueue.then(() => {
+    state.chipState = board.chipState;
+    state.chipOutputs = board.chipOutputs;
+  });
+  simulate();
+}
+
+// ----- Undo -----
+// Before every change we push a copy of the board onto a stack. Undo pops the last copy
+// and puts it back with applyBoard(). (Rotating, selecting and Save change nothing on
+// the board, so they are not undone.)
+
+const UNDO_LIMIT = 50;   // keep at most this many steps
+const undoStack = [];
+
+/** Call this just BEFORE changing the board. */
+function rememberForUndo() {
+  // structuredClone() makes a deep copy, so later changes to `state` don't change it.
+  const snapshot = {
+    sockets: structuredClone(state.sockets),
+    switches: structuredClone(state.switches),
+    wires: structuredClone(state.wires),
+  };
+  // The chip memory (flip-flops, latches) that belongs to THIS board is the reply to the
+  // requests that are already queued. So we copy it when the queue gets to this point.
+  simulationQueue = simulationQueue.then(() => {
+    snapshot.chipState = structuredClone(state.chipState);
+    snapshot.chipOutputs = structuredClone(state.chipOutputs);
+  });
+
+  undoStack.push(snapshot);
+  if (undoStack.length > UNDO_LIMIT) {
+    undoStack.shift(); // forget the oldest step
+  }
+  updateUndoButton();
+}
+
+function undo() {
+  const previous = undoStack.pop();
+  if (previous === undefined) {
+    return; // nothing to undo
+  }
+  applyBoard(previous);
+  updateUndoButton();
+}
+
+function updateUndoButton() {
+  document.getElementById('btn-undo').disabled = undoStack.length === 0;
 }
 
 // ---------- 7. Start-up ----------
@@ -716,11 +999,19 @@ document.getElementById('btn-rotate').addEventListener('click', rotateBoard);
 document.getElementById('btn-clear').addEventListener('click', clearWires);
 document.getElementById('btn-save').addEventListener('click', saveBoard);
 document.getElementById('btn-load').addEventListener('click', loadBoard);
+document.getElementById('btn-undo').addEventListener('click', undo);
+fileInput.addEventListener('change', onFileChosen);
+updateUndoButton();
 board.addEventListener('mousemove', onMouseMove);
 board.addEventListener('click', clearSelection); // clicking empty board cancels a wire
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
     clearSelection();
+  }
+  // Ctrl+Z = Undo, like in every editor.
+  if (event.ctrlKey && event.key.toLowerCase() === 'z') {
+    event.preventDefault();
+    undo();
   }
 });
 

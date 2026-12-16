@@ -27,6 +27,7 @@ html, body {
   cursor: pointer;
 }
 .toolbar button:hover { background: #4a5056; }
+.toolbar button:disabled { opacity: 0.45; cursor: default; background: #3a3f44; }
 .status { margin-left: auto; font-size: 13px; color: #aaa; }
 
 .layout {
