@@ -157,3 +157,12 @@ html, body {
 @keyframes blink {
   50% { opacity: 0.25; }
 }
+
+/* Clock panels (manual clock buttons, pulse symbol, clock generator knob) */
+.push-button { cursor: pointer; }
+.push-button-base { fill: #222; stroke: #000; }
+.push-button-cap { fill: #f2c500; stroke: #9a7d00; stroke-width: 1.5; transition: fill 0.05s; }
+.push-button:hover .push-button-cap { fill: #ffd84d; }
+.push-button.pressed .push-button-cap { fill: #b38f00; r: 7.5; }  /* pushed in while the pulse lasts */
+.pulse-symbol { fill: none; stroke: #fff; stroke-width: 1.5; }
+.clock-knob { width: 100%; margin: 0; accent-color: #f2c500; cursor: pointer; }

@@ -29,10 +29,10 @@ export function listChips() {
 
 /**
  * Same as POST /api/simulate.
- * @param request { sockets, switches, wires, chipState?, chipOutputs? }
+ * @param request { sockets, switches, wires, chipState?, chipOutputs?, clocks? }
  * @returns { levels, warnings, chipState, chipOutputs }
  */
 export function simulate(request) {
   return simulator.simulate(request.sockets, request.switches, request.wires,
-    request.chipState, request.chipOutputs);
+    request.chipState, request.chipOutputs, request.clocks);
 }

@@ -46,10 +46,12 @@ export class Simulator {
    * @param {string[][]} wires each wire is [terminalA, terminalB]. May be null.
    * @param {Object} chipState socket → { chipId, memory, lastClock }. May be null.
    * @param {Object<string, string>} chipOutputs terminal → level. May be null.
+   * @param {Object<string, boolean>} clocks clock source terminal → HIGH right now?
+   *        A missing one sits at its idle level (see clockIdleLevel). May be null.
    * @returns {{levels, warnings, chipState, chipOutputs}} plain objects, like the JSON
    *          response of POST /api/simulate
    */
-  simulate(sockets, switches, wires, chipState, chipOutputs) {
+  simulate(sockets, switches, wires, chipState, chipOutputs, clocks) {
     const warnings = [];
 
     // ---- 1. Build the nets -----------------------------------------------------------------
@@ -64,13 +66,18 @@ export class Simulator {
       }
     }
 
-    // ---- 2. Fixed drivers: power rails and switches ----------------------------------------
+    // ---- 2. Fixed drivers: power rails, switches and clock sources -------------------------
     const fixedDrivers = new Map();
     fixedDrivers.set(Terminals.VCC, Level.HIGH);
     fixedDrivers.set(Terminals.GND, Level.LOW);
     for (let i = 1; i <= Terminals.SWITCH_COUNT; i++) {
       const on = Array.isArray(switches) && switches[i - 1] === true;
       fixedDrivers.set(Terminals.input(i), levelOf(on));
+    }
+    // The clock sources drive their net too, at the level the browser sent (or idle).
+    for (const clock of Terminals.clockSources()) {
+      const high = clocks ? clocks[clock] : undefined;
+      fixedDrivers.set(clock, typeof high === 'boolean' ? levelOf(high) : clockIdleLevel(clock));
     }
 
     // ---- 3. Put chips in their sockets (and restore flip-flop memory) ----------------------
@@ -174,6 +181,14 @@ export class Simulator {
     }
     return placed;
   }
+}
+
+/**
+ * The level of a clock source when nobody is using it: the ".L" outputs (MCLK.L, PULSE.L)
+ * are the inverted ones and rest HIGH; CLK, MCLK.H and PULSE.H rest LOW.
+ */
+export function clockIdleLevel(clock) {
+  return clock.endsWith('.L') ? Level.HIGH : Level.LOW;
 }
 
 /**

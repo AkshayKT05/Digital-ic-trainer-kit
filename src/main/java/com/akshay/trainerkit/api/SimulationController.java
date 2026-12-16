@@ -45,7 +45,7 @@ public class SimulationController {
     public SimulateResponse simulate(@RequestBody SimulateRequest request) {
         SimulationResult result = simulator.simulate(
                 request.sockets(), request.switches(), request.wires(),
-                request.chipState(), request.chipOutputs());
+                request.chipState(), request.chipOutputs(), request.clocks());
         return new SimulateResponse(result.levels(), result.warnings(),
                 result.chipState(), result.chipOutputs());
     }

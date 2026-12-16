@@ -23,6 +23,7 @@
   <header class="toolbar">
     <h1>Seventy4 <span class="tagline">Digital IC Trainer Kit simulator</span></h1>
     <button id="btn-rotate" type="button">Rotate to landscape</button>
+    <button id="btn-new" type="button" title="Start an empty board (asks first)">New board</button>
     <button id="btn-clear" type="button">Clear wires</button>
     <button id="btn-undo" type="button" title="Undo the last change (Ctrl+Z)">Undo</button>
     <button id="btn-save" type="button">Save</button>
@@ -59,13 +60,21 @@
           <li>Pick an IC from a socket's dropdown.</li>
           <li>Click a terminal, then another, to connect a wire.</li>
           <li>Click a wire to delete it. <kbd>Esc</kbd> cancels. <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes the last change.</li>
-          <li>Save downloads the board as a file; Load opens it again.</li>
+          <li>Your board is saved in this browser automatically. Save downloads it as a file
+              (to keep several circuits or share one); Load opens such a file.</li>
           <li>Power the chip: 14-pin ICs usually use pin 14 for <b>+5V</b> and pin 7 for <b>GND</b>,
-              16-pin ICs pin 16 and pin 8. The exceptions are 7483 (5 / 12) and 7476 (5 / 13).
+              16-pin ICs pin 16 and pin 8. The exceptions are 7483 (5 / 12), 7476 (5 / 13)
+              and the counters 7490 / 7493 (5 / 10).
               The warnings panel tells you the right pins.</li>
           <li>Click a switch to toggle it.</li>
-          <li>Flip-flops and registers: use a switch as the clock. Turn it ON then OFF for
-              one clock pulse.</li>
+          <li>Clocks: a <b>manual clock</b> button gives one clean pulse on its terminal
+              (HIGH: ⎍, LOW: inverted). The <b>pulse generator</b> runs at 1 Hz. The
+              <b>clock generator</b> (CLK) is set with the range switch and the slider.
+              You can also clock a chip with a switch: ON then OFF is one pulse.</li>
+          <li>7490 / 7493 counters: connect both R0 pins to GND (a floating input counts
+              as HIGH and keeps the counter at 0), and QA to CKB to count in one go.
+              Tip: wire the chip first and connect +5V last, as in the lab. Plugging a clock
+              into a powered chip can give it an extra edge, just like the real thing.</li>
         </ul>
         <h2>Terminal colours</h2>
         <ul class="legend">

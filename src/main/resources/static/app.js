@@ -11,6 +11,7 @@
 //   3. Drawing the board (one function per panel, like the real kit)
 //   4. Wiring (click-click, Esc, delete by clicking a wire)
 //   5. The simulation engine (in the browser, or the Spring Boot server)
+//   5b. Clock sources (manual clock, pulse generator, clock generator)
 //   6. Toolbar buttons
 //   7. Start-up
 // =====================================================================
@@ -39,6 +40,7 @@ const state = {
   chipState: {},                                        // socket -> flip-flop memory from the server
   chipOutputs: {},                                      // terminal -> level each chip output drove
                                                         // (lets an SR latch made of gates remember)
+  clockGen: { knob: 30, range: 'LOW' },                 // clock generator: knob 0..100, range LOW/HIGH
 };
 
 /**
@@ -62,6 +64,7 @@ const chipCatalog = new Map(); // chip id -> { id, name, pinCount, vccPin, gndPi
 const terminals = new Map(); // id -> { x, y, hole, hit }   (x, y in board coordinates)
 const inputLeds = [];        // SVG circles, index 0 = IN1
 const outputLeds = [];       // SVG circles, index 0 = OUT1
+const clockParts = { leds: {}, buttons: {}, rangeLever: null, knob: null, readout: null }; // see 5b
 const switchLevers = [];     // index 0 = switch 1: { lever, onY, offY } (see drawSwitch())
 const chipGraphics = {};     // socket -> { group, label }
 const socketSelects = {};    // socket -> <select>
@@ -116,8 +119,13 @@ function addTerminal(id, x, y, colour) {
   terminals.set(id, { x, y, hole, hit });
 }
 
-function addLed(x, y, colour) {
-  return svg('circle', { cx: x, cy: y, r: 7, class: `led ${colour}` }, layers.base);
+/**
+ * Draws an LED. data-terminal names the terminal it shows (e.g. "OUT1"), which makes the
+ * LED easy to find from a test or the browser console:
+ * document.querySelector('.led[data-terminal="OUT1"]')
+ */
+function addLed(x, y, colour, terminal) {
+  return svg('circle', { cx: x, cy: y, r: 7, class: `led ${colour}`, 'data-terminal': terminal }, layers.base);
 }
 
 // ---------- 3. Drawing the board ----------
@@ -162,12 +170,110 @@ function drawFuturePanel(x, y, width, height, title, note) {
  * works in any layout without knowing where the switch was drawn.
  */
 function drawSwitch(index, cx, cy) {
+  switchLevers[index] = drawToggle(cx, cy, `Switch ${index + 1}`, () => toggleSwitch(index));
+}
+
+/**
+ * Draws a toggle switch (base plate + lever) and calls onClick when it is clicked.
+ * @returns {{lever, onY, offY}} the lever and its two y positions (up = on, down = off)
+ */
+function drawToggle(cx, cy, title, onClick) {
   const group = svg('g', { class: 'switch' }, layers.base);
   svg('rect', { x: cx - 15, y: cy - 14, width: 30, height: 28, rx: 5, class: 'switch-base' }, group);
   const lever = svg('rect', { x: cx - 6, y: cy + 2, width: 12, height: 20, rx: 5, class: 'switch-lever' }, group);
-  svg('title', {}, group).textContent = `Switch ${index + 1}`;
-  group.addEventListener('click', () => toggleSwitch(index));
-  switchLevers[index] = { lever, onY: cy - 22, offY: cy + 2 };
+  svg('title', {}, group).textContent = title;
+  group.addEventListener('click', onClick);
+  return { lever, onY: cy - 22, offY: cy + 2 };
+}
+
+/** A yellow push button (like the kit's manual clock buttons). Returns its group. */
+function drawPushButton(cx, cy, title, onPress) {
+  const group = svg('g', { class: 'push-button' }, layers.base);
+  svg('rect', { x: cx - 15, y: cy - 15, width: 30, height: 30, rx: 4, class: 'push-button-base' }, group);
+  svg('circle', { cx, cy, r: 9, class: 'push-button-cap' }, group);
+  svg('title', {}, group).textContent = title;
+  group.addEventListener('click', (event) => {
+    event.stopPropagation(); // pressing a button should not cancel a wire you are making
+    onPress();
+  });
+  return group;
+}
+
+/** A tiny pulse symbol: a HIGH pulse (_|‾|_), or the same upside down for a LOW pulse. */
+function drawPulseSymbol(x, y, high) {
+  const d = high
+    ? `M ${x - 9} ${y} h 5 v -8 h 8 v 8 h 5`
+    : `M ${x - 9} ${y - 8} h 5 v 8 h 8 v -8 h 5`;
+  svg('path', { d, class: 'pulse-symbol' }, layers.base);
+}
+
+// ----- The three clock panels (both layouts) -----
+// Every position is a fraction of the panel's size, so the same function draws the wide
+// portrait panel and the tall landscape one. See section 5b for how they behave.
+
+function drawManualClock(x, y, width, height) {
+  panel(x, y, width, height);
+  label(x + width / 2, y + 22, 'MANUAL CLOCK');
+  clockParts.buttons = {};
+  const wide = width > height; // portrait: a wide, short panel; landscape: a tall one
+  [['MCLK.H', 'HIGH', true, '#1f5fd1'], ['MCLK.L', 'LOW', false, '#2e9e4f']]
+    .forEach(([terminal, text, high, colour], i) => {
+      // Wide panel: HIGH and LOW side by side. Tall panel: one above the other.
+      // Each one is a label with a pulse symbol, and under it a button and a terminal.
+      const centreX = wide ? x + width * (i === 0 ? 0.27 : 0.73) : x + width / 2;
+      const rowY = wide ? y + 92 : y + height * (i === 0 ? 0.42 : 0.78);
+      const gap = wide ? 26 : width * 0.21; // from the centre to the button / terminal
+      label(centreX - 8, rowY - 24, text, 'small');
+      drawPulseSymbol(centreX + 24, rowY - 24, high);
+      clockParts.buttons[terminal] = drawPushButton(centreX - gap, rowY,
+        `Manual clock: one ${text} pulse on ${terminal}`, () => pressManualClock(terminal));
+      addTerminal(terminal, centreX + gap, rowY, colour);
+    });
+}
+
+function drawPulseGenerator(x, y, width, height) {
+  panel(x, y, width, height);
+  label(x + width / 2, y + 22, 'PULSE GEN.');
+  label(x + width / 2, y + 38, `${PULSE_GENERATOR_HZ} Hz`, 'small muted');
+  clockParts.leds = {};
+  [['PULSE.H', 'HIGH', 0.45, 'red', '#1f5fd1'], ['PULSE.L', 'LOW', 0.8, 'green', '#2e9e4f']]
+    .forEach(([terminal, text, rowFraction, ledColour, colour]) => {
+      const rowY = y + height * rowFraction;
+      label(x + width / 2, rowY - 24, text, 'small');
+      clockParts.leds[terminal] = addLed(x + width * 0.28, rowY, ledColour, terminal);
+      addTerminal(terminal, x + width * 0.68, rowY, colour);
+    });
+}
+
+function drawClockGenerator(x, y, width, height) {
+  panel(x, y, width, height);
+  label(x + width / 2, y + 22, width >= 200 ? 'CLOCK GENERATOR' : 'CLOCK GEN.');
+
+  // Range switch: up = HIGH range, down = LOW range.
+  const rowY = y + height * 0.36;
+  const switchX = x + width * 0.3;
+  label(switchX, rowY - 30, 'HIGH', 'small');
+  label(switchX, rowY + 36, 'LOW', 'small');
+  clockParts.rangeLever = drawToggle(switchX, rowY, 'Clock generator range: LOW / HIGH', toggleClockGenRange);
+
+  // The output terminal.
+  addTerminal('CLK', x + width * 0.72, rowY, '#2e9e4f');
+  label(x + width * 0.72, rowY + 32, 'CLK', 'small');
+
+  // Frequency knob: a normal HTML slider inside the SVG (like the socket dropdowns).
+  const knobY = y + height * 0.64;
+  label(x + width / 2, knobY - 6, 'FREQUENCY', 'small muted');
+  const holder = svg('foreignObject', { x: x + 15, y: knobY, width: width - 30, height: 24 }, layers.base);
+  const knob = document.createElementNS(XHTML_NS, 'input');
+  knob.type = 'range';
+  knob.min = '0';
+  knob.max = '100';
+  knob.className = 'clock-knob';
+  knob.title = 'Clock generator frequency';
+  knob.addEventListener('input', () => setClockGenKnob(Number(knob.value)));
+  holder.appendChild(knob);
+  clockParts.knob = knob;
+  clockParts.readout = label(x + width / 2, knobY + 42, '', 'title');
 }
 
 /** A power terminal with its name written under it. */
@@ -256,15 +362,15 @@ function drawTitlePanel(x, y, width, height) {
 
 function drawPortraitBoard() {
   // Left column
-  drawFuturePanel(20, 20, 230, 140, 'MANUAL CLOCK', 'phase 3');
+  drawManualClock(20, 20, 230, 140);
   drawPortraitInputs();
-  drawFuturePanel(20, 1060, 230, 220, 'CLOCK GENERATOR', 'phase 3');
+  drawClockGenerator(20, 1060, 230, 220);
 
   // The four IC sockets, one under the other
   SOCKETS.forEach((socket, index) => drawSocket(socket, index));
 
   // Right side
-  drawFuturePanel(715, 20, 140, 230, 'PULSE GEN.', 'phase 3');
+  drawPulseGenerator(715, 20, 140, 230);
   drawPortraitPowerSupply();
   drawFuturePanel(715, 260, 140, 740, 'BREADBOARD', 'not in v1');
   drawPortraitOutputs();
@@ -282,7 +388,7 @@ function drawPortraitInputs() {
     label(38, y + 4, String(i + 1), 'small');
     drawSwitch(i, 80, y);
     addTerminal(`IN${i + 1}`, 145, y, '#2e9e4f');
-    inputLeds[i] = addLed(205, y, 'green');
+    inputLeds[i] = addLed(205, y, 'green', `IN${i + 1}`);
   }
 }
 
@@ -346,7 +452,7 @@ function drawPortraitOutputs() {
     const y = 318 + i * 42.5;
     label(880, y + 4, String(i + 1), 'small');
     addTerminal(`OUT${i + 1}`, 915, y, '#c62828');
-    outputLeds[i] = addLed(956, y, 'red');
+    outputLeds[i] = addLed(956, y, 'red', `OUT${i + 1}`);
   }
 }
 
@@ -375,15 +481,15 @@ function drawLandscapeBoard() {
   drawTitlePanel(1250, 20, 130, 165);
 
   // Left column
-  drawFuturePanel(20, 197, 130, 323, 'PULSE GEN.', 'phase 3');
-  drawFuturePanel(20, 532, 130, 322, 'MANUAL CLOCK', 'phase 3');
+  drawPulseGenerator(20, 197, 130, 323);
+  drawManualClock(20, 532, 130, 322);
 
   // The four sockets side by side
   SOCKETS.forEach((socket, index) => drawUprightSocket(socket, index, 162 + index * 272, 197));
 
   // Right column
   drawSevenSegmentPlaceholder(1250, 197, 130, 323);
-  drawFuturePanel(1250, 532, 130, 322, 'CLOCK GEN.', 'phase 3');
+  drawClockGenerator(1250, 532, 130, 322);
 
   // Bottom row
   drawLandscapeInputs(162, 644);
@@ -403,7 +509,7 @@ function drawLandscapeOutputs(x, y) {
   label(LANDSCAPE_CENTRE_X, y + 22, 'DIGITAL O/P', 'title');
   for (let i = 0; i < OUTPUT_COUNT; i++) {
     const cx = landscapeColumnX(i);
-    outputLeds[i] = addLed(cx, y + 50, 'red');
+    outputLeds[i] = addLed(cx, y + 50, 'red', `OUT${i + 1}`);
     addTerminal(`OUT${i + 1}`, cx, y + 92, '#c62828');
     label(cx, y + 135, String(i + 1), 'small');
   }
@@ -415,7 +521,7 @@ function drawLandscapeInputs(x, y) {
   label(LANDSCAPE_CENTRE_X, y + 22, 'DIGITAL INPUT', 'title');
   for (let i = 0; i < SWITCH_COUNT; i++) {
     const cx = landscapeColumnX(i);
-    inputLeds[i] = addLed(cx, y + 46, 'green');
+    inputLeds[i] = addLed(cx, y + 46, 'green', `IN${i + 1}`);
     addTerminal(`IN${i + 1}`, cx, y + 84, '#2e9e4f');
     drawSwitch(i, cx, y + 146);
     label(cx, y + 196, String(i + 1), 'small');
@@ -617,6 +723,7 @@ function rotateBoard() {
   }
   renderWires();
   showLevels(lastLevels);
+  renderClocks();
   highlightSelectedSocket();
   updateRotateButton();
 }
@@ -782,6 +889,7 @@ function simulate() {
     sockets: { ...state.sockets },
     switches: [...state.switches],
     wires: state.wires.map((w) => [w.a, w.b]),
+    clocks: { ...clockLevels }, // the clock outputs' levels at this moment (see 5b)
   };
   simulationQueue = simulationQueue.then(() => runSimulation(board));
   return simulationQueue;
@@ -799,6 +907,9 @@ async function runSimulation(board) {
     showLevels(result.levels);
     showWarnings(result.warnings);
     renderPinDiagram(); // the pin colours show the live levels
+    // Every change ends up here (with the new chip memory), so this is the one place
+    // that keeps the auto-save up to date.
+    scheduleAutoSave();
   } catch (error) {
     // Catch everything, otherwise one failure would break the queue for good.
     const hint = engine === remoteEngine ? ' Is the server running?' : '';
@@ -847,6 +958,140 @@ async function loadChips() {
     fillSocketSelects();
   } catch (error) {
     showWarnings([`Could not load the IC list (${error.message}).`]);
+  }
+}
+
+// ---------- 5b. Clock sources ----------
+//
+// The kit's three clock panels. Their outputs (CLK, MCLK.H, MCLK.L, PULSE.H, PULSE.L) are
+// driven by the browser: the levels live in `clockLevels`, timers change them, and every
+// simulation request carries them in its `clocks` field. The engine treats each one like
+// an input switch.
+//
+// Simplification: real clock generators run at kHz. Here the clock generator goes up to
+// 20 Hz, so you can still watch every LED change (and every change is simulated).
+
+const PULSE_GENERATOR_HZ = 1;      // the pulse generator's fixed frequency
+const MANUAL_PULSE_MS = 250;       // how long one manual clock pulse lasts
+const CLOCK_RANGES = {             // range switch → [lowest, highest] frequency in Hz
+  LOW: [0.5, 5],
+  HIGH: [5, 20],
+};
+
+/** The level of every clock output right now (true = HIGH). The ".L" outputs rest HIGH. */
+const clockLevels = { CLK: false, 'MCLK.H': false, 'MCLK.L': true, 'PULSE.H': false, 'PULSE.L': true };
+const manualPulseActive = { 'MCLK.H': false, 'MCLK.L': false }; // true while a pulse is running
+let clockGenTimer = null;
+
+/** The clock generator's frequency, from the range switch and the knob (0..100). */
+function clockGenFrequency() {
+  const [lowest, highest] = CLOCK_RANGES[state.clockGen.range];
+  // The knob works on a logarithmic scale (like a real frequency knob): every step
+  // multiplies the frequency by the same amount, so slow speeds are easy to set too.
+  return lowest * (highest / lowest) ** (state.clockGen.knob / 100);
+}
+
+function formatHz(hz) {
+  return `${hz < 10 ? hz.toFixed(1) : hz.toFixed(0)} Hz`;
+}
+
+/** Is a wire plugged into this terminal? */
+function isWired(terminal) {
+  return state.wires.some((w) => w.a === terminal || w.b === terminal);
+}
+
+/**
+ * A clock output changed level. Its LED and button are redrawn at once. If it is wired,
+ * the whole board is simulated (the queue keeps every edge in order); if not, only its
+ * own terminal is recoloured, which saves work while nothing listens.
+ */
+function clockChanged(terminal) {
+  renderClocks();
+  if (isWired(terminal)) {
+    simulate();
+  } else {
+    const level = clockLevels[terminal] ? 'HIGH' : 'LOW';
+    lastLevels[terminal] = level;
+    terminals.get(terminal).hole.setAttribute('class', `terminal-hole level-${level}`);
+  }
+}
+
+/**
+ * A manual clock button: one clean ("debounced") pulse per click. MCLK.H goes HIGH for
+ * MANUAL_PULSE_MS, MCLK.L goes LOW. Clicks during a pulse are ignored, so a click can
+ * never give two pulses (on the real kit, that is what the debounce circuit is for).
+ */
+function pressManualClock(terminal) {
+  if (manualPulseActive[terminal]) {
+    return;
+  }
+  const idle = terminal === 'MCLK.L'; // MCLK.L rests HIGH, MCLK.H rests LOW
+  manualPulseActive[terminal] = true;
+  clockLevels[terminal] = !idle;
+  clockChanged(terminal);
+  setTimeout(() => {
+    clockLevels[terminal] = idle;
+    manualPulseActive[terminal] = false;
+    clockChanged(terminal);
+  }, MANUAL_PULSE_MS);
+}
+
+/** The pulse generator: a square wave at PULSE_GENERATOR_HZ, on PULSE.H and (inverted) PULSE.L. */
+function startPulseGenerator() {
+  setInterval(() => {
+    clockLevels['PULSE.H'] = !clockLevels['PULSE.H'];
+    clockLevels['PULSE.L'] = !clockLevels['PULSE.H'];
+    renderClocks();
+    if (isWired('PULSE.H') || isWired('PULSE.L')) {
+      simulate();
+    } else {
+      clockChanged('PULSE.H'); // just recolour the two terminals
+      clockChanged('PULSE.L');
+    }
+  }, 1000 / PULSE_GENERATOR_HZ / 2);
+}
+
+/**
+ * The clock generator: toggles CLK every half period. It uses setTimeout (not setInterval),
+ * so each tick reads the CURRENT frequency: turning the knob takes effect at once.
+ */
+function scheduleClockGenerator() {
+  clearTimeout(clockGenTimer);
+  const halfPeriodMs = 1000 / clockGenFrequency() / 2;
+  clockGenTimer = setTimeout(() => {
+    clockLevels.CLK = !clockLevels.CLK;
+    clockChanged('CLK');
+    scheduleClockGenerator();
+  }, halfPeriodMs);
+}
+
+function setClockGenKnob(value) {
+  state.clockGen.knob = value;
+  renderClocks();
+  scheduleClockGenerator();
+  scheduleAutoSave();
+}
+
+function toggleClockGenRange() {
+  state.clockGen.range = state.clockGen.range === 'LOW' ? 'HIGH' : 'LOW';
+  renderClocks();
+  scheduleClockGenerator();
+  scheduleAutoSave();
+}
+
+/** Redraws the clock panels' moving parts: LEDs, pressed buttons, range lever, knob, Hz. */
+function renderClocks() {
+  for (const [terminal, led] of Object.entries(clockParts.leds)) {
+    led.classList.toggle('on', clockLevels[terminal]);
+  }
+  for (const [terminal, button] of Object.entries(clockParts.buttons)) {
+    button.classList.toggle('pressed', manualPulseActive[terminal]);
+  }
+  if (clockParts.rangeLever) {
+    const { lever, onY, offY } = clockParts.rangeLever;
+    lever.setAttribute('y', state.clockGen.range === 'HIGH' ? onY : offY);
+    clockParts.knob.value = String(state.clockGen.knob);
+    clockParts.readout.textContent = formatHz(clockGenFrequency());
   }
 }
 
@@ -959,7 +1204,13 @@ function checkSavedBoard(saved) {
   const chipState = typeof saved.chipState === 'object' && saved.chipState !== null ? saved.chipState : {};
   const chipOutputs = typeof saved.chipOutputs === 'object' && saved.chipOutputs !== null ? saved.chipOutputs : {};
 
-  return { sockets, switches, wires, chipState, chipOutputs };
+  // Clock generator knob and range (optional; older files have none).
+  const savedGen = typeof saved.clockGen === 'object' && saved.clockGen !== null ? saved.clockGen : {};
+  const knob = Number.isFinite(savedGen.knob) ? Math.min(100, Math.max(0, savedGen.knob)) : 30;
+  const range = savedGen.range === 'HIGH' ? 'HIGH' : 'LOW';
+  const clockGen = { knob, range };
+
+  return { sockets, switches, wires, chipState, chipOutputs, clockGen };
 }
 
 /**
@@ -972,6 +1223,12 @@ function applyBoard(board) {
   state.sockets = { ...board.sockets };
   state.switches = [...board.switches];
   state.wires = board.wires.map((w) => ({ ...w }));
+  // Undo snapshots have no clockGen (turning a knob is not undone); files and auto-saves do.
+  if (board.clockGen) {
+    state.clockGen = { ...board.clockGen };
+    renderClocks();
+    scheduleClockGenerator();
+  }
 
   for (const socket of SOCKETS) {
     socketSelects[socket].value = state.sockets[socket] || '';
@@ -1035,6 +1292,76 @@ function updateUndoButton() {
   document.getElementById('btn-undo').disabled = undoStack.length === 0;
 }
 
+// ----- Auto-save -----
+// The board is kept in the browser's localStorage, so it is still there when Seventy4 is
+// opened again. Like the Overloadlog app, the data never leaves this device.
+// localStorage stores only text, so we store `state` as JSON. The version number in the
+// key lets a later version of the app change the format without reading old data wrongly.
+
+const AUTOSAVE_KEY = 'seventy4.board.v1';
+let autoSaveTimer = null;
+
+/**
+ * Saves soon, not right away: a running clock can change the board many times a second,
+ * and writing to localStorage each time would be wasteful. Every new call restarts the
+ * 500 ms wait, so we save once things are quiet (or at least twice a second while busy).
+ */
+function scheduleAutoSave() {
+  if (autoSaveTimer === null) {
+    autoSaveTimer = setTimeout(autoSave, 500);
+  }
+}
+
+function autoSave() {
+  autoSaveTimer = null;
+  try {
+    localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(state));
+  } catch (error) {
+    // E.g. storage is full or switched off (private browsing). The app still works.
+    console.warn('Auto-save failed:', error);
+  }
+}
+
+/**
+ * Puts the auto-saved board back, if there is one.
+ * @returns {boolean} true if a board was restored (applyBoard() then also simulates it)
+ */
+function restoreAutoSave() {
+  let text = null;
+  try {
+    text = localStorage.getItem(AUTOSAVE_KEY);
+  } catch (error) {
+    return false; // storage not available: start with an empty board
+  }
+  if (text === null) {
+    return false; // first start: nothing saved yet
+  }
+  try {
+    // The same checks as Load: a broken or outdated save must not break the app.
+    applyBoard(checkSavedBoard(JSON.parse(text)));
+    return true;
+  } catch (error) {
+    console.warn('The auto-saved board could not be restored; starting with an empty board.', error);
+    return false;
+  }
+}
+
+/** "New board": asks first, then clears everything. Undo can bring the old board back. */
+function newBoard() {
+  if (!confirm('Start a new, empty board?\n(Ctrl+Z or Undo brings the old one back.)')) {
+    return;
+  }
+  rememberForUndo();
+  applyBoard({
+    sockets: { S1: null, S2: null, S3: null, S4: null },
+    switches: new Array(SWITCH_COUNT).fill(false),
+    wires: [],
+    chipState: {},
+    chipOutputs: {},
+  });
+  // applyBoard() simulates the empty board, and that auto-saves it, replacing the old save.
+}
+
 // ---------- 7. Start-up ----------
 
 drawBoard();
@@ -1045,6 +1372,7 @@ document.getElementById('btn-clear').addEventListener('click', clearWires);
 document.getElementById('btn-save').addEventListener('click', saveBoard);
 document.getElementById('btn-load').addEventListener('click', loadBoard);
 document.getElementById('btn-undo').addEventListener('click', undo);
+document.getElementById('btn-new').addEventListener('click', newBoard);
 fileInput.addEventListener('change', onFileChosen);
 updateUndoButton();
 board.addEventListener('mousemove', onMouseMove);
@@ -1070,5 +1398,19 @@ if ('serviceWorker' in navigator) {
     .catch((error) => console.warn('Offline support is not available:', error));
 }
 
+// If the page is closed within the 500 ms auto-save wait, save right away.
+window.addEventListener('pagehide', () => {
+  if (autoSaveTimer !== null) {
+    clearTimeout(autoSaveTimer);
+    autoSave();
+  }
+});
+
 await loadChips();
-simulate();
+renderClocks();
+startPulseGenerator();
+scheduleClockGenerator();
+// The chip list must be loaded first: checking the saved board needs it.
+if (!restoreAutoSave()) {
+  simulate(); // nothing restored: show the empty board
+}

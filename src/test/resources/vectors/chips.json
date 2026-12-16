@@ -13,5 +13,7 @@
 {"id":"7474","name":"Dual D flip-flop (+ve edge)","pinCount":14,"vccPin":14,"gndPin":7,"pinLabels":["/1CLR","1D","1CLK","/1PR","1Q","/1Q","GND","/2Q","2Q","/2PR","2CLK","2D","/2CLR","VCC"],"outputPins":[5,6,8,9]},
 {"id":"7476","name":"Dual JK flip-flop (-ve edge)","pinCount":16,"vccPin":5,"gndPin":13,"pinLabels":["1CLK","/1PR","/1CLR","1J","VCC","2CLK","/2PR","/2CLR","2J","/2Q","2Q","2K","GND","/1Q","1Q","1K"],"outputPins":[10,11,14,15]},
 {"id":"7495","name":"4-bit shift register","pinCount":14,"vccPin":14,"gndPin":7,"pinLabels":["SER","A","B","C","D","MODE","GND","CLK2","CLK1","QD","QC","QB","QA","VCC"],"outputPins":[10,11,12,13]},
-{"id":"74194","name":"4-bit universal shift register","pinCount":16,"vccPin":16,"gndPin":8,"pinLabels":["/CLR","SR","A","B","C","D","SL","GND","S0","S1","CLK","QD","QC","QB","QA","VCC"],"outputPins":[12,13,14,15]}
+{"id":"74194","name":"4-bit universal shift register","pinCount":16,"vccPin":16,"gndPin":8,"pinLabels":["/CLR","SR","A","B","C","D","SL","GND","S0","S1","CLK","QD","QC","QB","QA","VCC"],"outputPins":[12,13,14,15]},
+{"id":"7490","name":"Decade counter","pinCount":14,"vccPin":5,"gndPin":10,"pinLabels":["CKB","R0(1)","R0(2)","NC","VCC","R9(1)","R9(2)","QC","QB","GND","QD","QA","NC","CKA"],"outputPins":[8,9,11,12]},
+{"id":"7493","name":"4-bit binary counter","pinCount":14,"vccPin":5,"gndPin":10,"pinLabels":["CKB","R0(1)","R0(2)","NC","VCC","NC","NC","QC","QB","GND","QD","QA","NC","CKA"],"outputPins":[8,9,11,12]}
 ]

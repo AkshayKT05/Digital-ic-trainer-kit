@@ -17,6 +17,19 @@ export const TERMINALS_PER_SOCKET = 16;
 export const VCC = 'VCC';
 export const GND = 'GND';
 
+// Clock sources. They drive their net like an input switch; the browser decides their
+// level over time and sends it with every request (the "clocks" field).
+/** Clock generator output (adjustable frequency). */
+export const CLOCK_GENERATOR = 'CLK';
+/** Manual clock, HIGH terminal: normally LOW, gives a HIGH pulse when its button is pressed. */
+export const MANUAL_CLOCK_HIGH = 'MCLK.H';
+/** Manual clock, LOW terminal: normally HIGH, gives a LOW pulse when its button is pressed. */
+export const MANUAL_CLOCK_LOW = 'MCLK.L';
+/** Pulse generator, HIGH output (Q). */
+export const PULSE_HIGH = 'PULSE.H';
+/** Pulse generator, LOW output (the inverse of PULSE.H). */
+export const PULSE_LOW = 'PULSE.L';
+
 export function input(n) {
   return `IN${n}`;
 }
@@ -61,6 +74,11 @@ export function sockets() {
   return list;
 }
 
+/** The five clock source terminals, in a fixed order. */
+export function clockSources() {
+  return [CLOCK_GENERATOR, MANUAL_CLOCK_HIGH, MANUAL_CLOCK_LOW, PULSE_HIGH, PULSE_LOW];
+}
+
 /** Every terminal on the board, in the same order as Terminals.all() in Java. */
 export function all() {
   const list = [];
@@ -79,5 +97,6 @@ export function all() {
   }
   list.push(VCC);
   list.push(GND);
+  list.push(...clockSources()); // added last, so the order of the others stays the same
   return list;
 }

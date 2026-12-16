@@ -79,6 +79,18 @@ public class Simulator {
     }
 
     /**
+     * Simulates one board, with every clock source at its idle level.
+     * See {@link #simulate(Map, List, List, Map, Map, Map)}.
+     */
+    public SimulationResult simulate(Map<String, String> sockets,
+                                     List<Boolean> switches,
+                                     List<List<String>> wires,
+                                     Map<String, ChipState> chipState,
+                                     Map<String, Level> chipOutputs) {
+        return simulate(sockets, switches, wires, chipState, chipOutputs, null);
+    }
+
+    /**
      * Simulates one board.
      *
      * @param sockets  socket name → chip id, e.g. {"S1": "7408", "S2": null}. May be null.
@@ -89,12 +101,16 @@ public class Simulator {
      * @param chipOutputs terminal → level a chip output drove in the previous result.
      *                  Settling starts from these, so a latch made of gates keeps its
      *                  value. May be null (outputs then start undriven).
+     * @param clocks   clock source terminal → is it HIGH right now? e.g. {"CLK": true}.
+     *                  A clock source that is missing sits at its idle level (see
+     *                  {@link #clockIdleLevel(String)}). Unknown names are ignored. May be null.
      */
     public SimulationResult simulate(Map<String, String> sockets,
                                      List<Boolean> switches,
                                      List<List<String>> wires,
                                      Map<String, ChipState> chipState,
-                                     Map<String, Level> chipOutputs) {
+                                     Map<String, Level> chipOutputs,
+                                     Map<String, Boolean> clocks) {
         List<String> warnings = new ArrayList<>();
 
         // ---- 1. Build the nets -------------------------------------------------------
@@ -109,7 +125,7 @@ public class Simulator {
             }
         }
 
-        // ---- 2. Fixed drivers: power rails and switches ------------------------------
+        // ---- 2. Fixed drivers: power rails, switches and clock sources ---------------
         Map<String, Level> fixedDrivers = new LinkedHashMap<>();
         fixedDrivers.put(Terminals.VCC, Level.HIGH);
         fixedDrivers.put(Terminals.GND, Level.LOW);
@@ -118,6 +134,11 @@ public class Simulator {
                     && i - 1 < switches.size()
                     && Boolean.TRUE.equals(switches.get(i - 1));
             fixedDrivers.put(Terminals.input(i), Level.of(on));
+        }
+        // The clock sources drive their net too, at the level the browser sent (or idle).
+        for (String clock : Terminals.clockSources()) {
+            Boolean high = clocks == null ? null : clocks.get(clock);
+            fixedDrivers.put(clock, high == null ? clockIdleLevel(clock) : Level.of(high));
         }
 
         // ---- 3. Put chips in their sockets (and restore flip-flop memory) ---------------
@@ -192,6 +213,14 @@ public class Simulator {
             }
         }
         return new SimulationResult(levels, warnings, newChipState, chipDrivers);
+    }
+
+    /**
+     * The level of a clock source when nobody is using it: the ".L" outputs (MCLK.L,
+     * PULSE.L) are the inverted ones and rest HIGH; CLK, MCLK.H and PULSE.H rest LOW.
+     */
+    static Level clockIdleLevel(String clock) {
+        return clock.endsWith(".L") ? Level.HIGH : Level.LOW;
     }
 
     /**

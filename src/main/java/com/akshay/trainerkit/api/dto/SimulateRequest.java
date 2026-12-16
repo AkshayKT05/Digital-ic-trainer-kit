@@ -18,10 +18,13 @@ import java.util.Map;
  * </pre>
  * {@code chipState} and {@code chipOutputs} are optional: they are simply copied from the
  * previous response, sent back so flip-flops and gate latches remember their value.
+ * {@code clocks} (optional) is the level of each clock source right now, e.g.
+ * {@code {"CLK": true, "MCLK.H": false}}; a missing one sits at its idle level.
  */
 public record SimulateRequest(Map<String, String> sockets,
                               List<Boolean> switches,
                               List<List<String>> wires,
                               Map<String, ChipState> chipState,
-                              Map<String, Level> chipOutputs) {
+                              Map<String, Level> chipOutputs,
+                              Map<String, Boolean> clocks) {
 }

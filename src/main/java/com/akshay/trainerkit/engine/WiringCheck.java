@@ -54,6 +54,9 @@ public final class WiringCheck {
         for (int i = 1; i <= Terminals.SWITCH_COUNT; i++) {
             drivers.put(Terminals.input(i), Terminals.input(i));
         }
+        for (String clock : Terminals.clockSources()) {
+            drivers.put(clock, clock + " (" + clockSourceName(clock) + ")");
+        }
         for (Map.Entry<String, Chip> entry : chips.entrySet()) {
             Chip chip = entry.getValue();
             for (int pin : new TreeSet<>(chip.getOutputPins())) {
@@ -111,5 +114,13 @@ public final class WiringCheck {
             }
         }
         return warnings;
+    }
+
+    /** Which panel of the kit a clock source terminal belongs to, for the messages. */
+    private static String clockSourceName(String clock) {
+        if (clock.equals(Terminals.CLOCK_GENERATOR)) {
+            return "clock generator";
+        }
+        return clock.startsWith("MCLK") ? "manual clock" : "pulse generator";
     }
 }

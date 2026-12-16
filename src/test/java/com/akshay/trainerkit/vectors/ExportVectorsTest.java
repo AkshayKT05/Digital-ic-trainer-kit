@@ -201,6 +201,7 @@ class ExportVectorsTest {
         Map<String, String> sockets = new LinkedHashMap<>();
         List<Boolean> switches = new ArrayList<>();
         List<List<String>> wires = new ArrayList<>();
+        Map<String, Boolean> clocks = new LinkedHashMap<>(); // clock source → HIGH?
 
         Board() {
             for (String socket : Terminals.sockets()) {
@@ -232,11 +233,18 @@ class ExportVectorsTest {
             return this;
         }
 
+        /** Sets a clock source terminal (CLK, MCLK.H, ...) HIGH or LOW. */
+        Board clock(String terminal, boolean high) {
+            clocks.put(terminal, high);
+            return this;
+        }
+
         Board copy() {
             Board b = new Board();
             b.sockets = new LinkedHashMap<>(sockets);
             b.switches = new ArrayList<>(switches);
             b.wires = new ArrayList<>(wires);
+            b.clocks = new LinkedHashMap<>(clocks);
             return b;
         }
     }
@@ -248,7 +256,7 @@ class ExportVectorsTest {
         List<String> steps = new ArrayList<>();
         for (Board board : scenario.steps) {
             SimulateRequest request = new SimulateRequest(board.sockets, board.switches,
-                    board.wires, chipState, chipOutputs);
+                    board.wires, chipState, chipOutputs, board.clocks);
             SimulateResponse response = api.simulate(request);
             Map<String, Object> step = new LinkedHashMap<>();
             step.put("request", request);
@@ -342,6 +350,53 @@ class ExportVectorsTest {
                 .step(b.set(2, true));
         list.add(shared);
 
+        // ---- Clock sources -------------------------------------------------------------
+        // Every clock output wired to an LED, at idle and then each one switched.
+        b = new Board().wire("CLK", "OUT1").wire("MCLK.H", "OUT2").wire("MCLK.L", "OUT3")
+                .wire("PULSE.H", "OUT4").wire("PULSE.L", "OUT5");
+        Scenario sources = new Scenario("clock sources: idle levels and switching");
+        sources.step(b).step(b.clock("CLK", true)).step(b.clock("MCLK.H", true).clock("MCLK.L", false))
+                .step(b.clock("PULSE.H", true).clock("PULSE.L", false)).step(b.clock("CLK", false));
+        list.add(sources);
+
+        b = new Board().wire("CLK", "IN1").wire("MCLK.L", "VCC");
+        list.add(new Scenario("wiring check: clock wired to a switch and to +5V").step(b));
+
+        // 7490 decade counter (Vcc 5, GND 10) clocked by the manual clock's HIGH pulses:
+        // MCLK.H -> CKA (14), QA (12) -> CKB (1), R0 and R9 to GND, QA..QD -> OUT1..OUT4.
+        b = new Board().chip("S1", "7490").power("S1", chip("7490"))
+                .wire("MCLK.H", "S1.P14").wire("S1.P12", "S1.P1")
+                .wire("S1.P2", "GND").wire("S1.P3", "GND").wire("S1.P6", "GND").wire("S1.P7", "GND")
+                .wire("S1.P12", "OUT1").wire("S1.P9", "OUT2").wire("S1.P8", "OUT3").wire("S1.P11", "OUT4");
+        Scenario decade = new Scenario("7490 BCD counter on the manual clock");
+        decade.step(b);
+        for (int i = 0; i < 11; i++) {
+            decade.step(b.clock("MCLK.H", true)).step(b.clock("MCLK.H", false));
+        }
+        list.add(decade);
+
+        // 7490 resets driven by switches: R0 = IN1 (both pins), R9 = IN2 (both pins).
+        b = new Board().chip("S2", "7490").power("S2", chip("7490"))
+                .wire("CLK", "S2.P14").wire("IN1", "S2.P2").wire("IN1", "S2.P3")
+                .wire("IN2", "S2.P6").wire("IN2", "S2.P7")
+                .wire("S2.P12", "OUT1").wire("S2.P9", "OUT2").wire("S2.P8", "OUT3").wire("S2.P11", "OUT4");
+        Scenario resets = new Scenario("7490 reset to 0 and set to 9");
+        resets.step(b).step(b.clock("CLK", true)).step(b.clock("CLK", false))
+                .step(b.set(2, true)).step(b.set(1, true)).step(b.set(2, false))
+                .step(b.set(1, false)).step(b.clock("CLK", true)).step(b.clock("CLK", false));
+        list.add(resets);
+
+        // 7493 4-bit counter on the clock generator: CLK -> CKA, QA -> CKB, R0 to GND.
+        b = new Board().chip("S3", "7493").power("S3", chip("7493"))
+                .wire("CLK", "S3.P14").wire("S3.P12", "S3.P1").wire("S3.P2", "GND").wire("S3.P3", "GND")
+                .wire("S3.P12", "OUT1").wire("S3.P9", "OUT2").wire("S3.P8", "OUT3").wire("S3.P11", "OUT4");
+        Scenario binary = new Scenario("7493 binary counter on the clock generator");
+        binary.step(b);
+        for (int i = 0; i < 17; i++) {
+            binary.step(b.clock("CLK", true)).step(b.clock("CLK", false));
+        }
+        list.add(binary);
+
         // 7476 ripple counter: CLK = IN1, 1Q (15) clocks flip-flop 2 (pin 6). J, K float = HIGH.
         b = new Board().chip("S1", "7476").power("S1", chip("7476"))
                 .wire("IN1", "S1.P1").wire("S1.P15", "S1.P6")
@@ -399,6 +454,9 @@ class ExportVectorsTest {
         List<String> receivers = new ArrayList<>(); // chip inputs and output LEDs
         for (int i = 1; i <= Terminals.SWITCH_COUNT; i++) {
             drivers.add(Terminals.input(i));
+            if (i <= Terminals.clockSources().size()) {
+                drivers.add(Terminals.clockSources().get(i - 1)); // the clock sources too
+            }
             receivers.add(Terminals.output(i));
         }
         for (String socket : Terminals.sockets()) {
@@ -438,6 +496,11 @@ class ExportVectorsTest {
             for (int f = 0; f < flips; f++) {
                 int n = 1 + random.nextInt(Terminals.SWITCH_COUNT);
                 b.set(n, !b.switches.get(n - 1));
+            }
+            for (String clock : Terminals.clockSources()) {
+                if (random.nextInt(3) == 0) {
+                    b.clock(clock, random.nextBoolean());
+                }
             }
             if (random.nextInt(4) == 0) {
                 b.wire(pick(random, drivers), pick(random, receivers));

@@ -9,6 +9,8 @@ import com.akshay.trainerkit.engine.chips.IC7474;
 import com.akshay.trainerkit.engine.chips.IC7476;
 import com.akshay.trainerkit.engine.chips.IC7483;
 import com.akshay.trainerkit.engine.chips.IC7486;
+import com.akshay.trainerkit.engine.chips.IC7490;
+import com.akshay.trainerkit.engine.chips.IC7493;
 import com.akshay.trainerkit.engine.chips.IC7495;
 import com.akshay.trainerkit.engine.chips.IC74138;
 import com.akshay.trainerkit.engine.chips.IC74139;
@@ -59,6 +61,9 @@ public class ChipLibrary {
         // Shift registers
         library.register(IC7495::new);
         library.register(IC74194::new);
+        // Counters
+        library.register(IC7490::new);
+        library.register(IC7493::new);
         return library;
     }
 

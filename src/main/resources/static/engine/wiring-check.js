@@ -31,6 +31,9 @@ export function checkWiring(nets, chips, netLevels) {
   for (let i = 1; i <= Terminals.SWITCH_COUNT; i++) {
     drivers.set(Terminals.input(i), Terminals.input(i));
   }
+  for (const clock of Terminals.clockSources()) {
+    drivers.set(clock, `${clock} (${clockSourceName(clock)})`);
+  }
   for (const [socket, chip] of chips) {
     for (const pin of sortedPins(chip.getOutputPins())) {
       const terminal = Terminals.terminalForChipPin(socket, pin);
@@ -80,6 +83,14 @@ export function checkWiring(nets, chips, netLevels) {
     }
   }
   return warnings;
+}
+
+/** Which panel of the kit a clock source terminal belongs to, for the messages. */
+function clockSourceName(clock) {
+  if (clock === Terminals.CLOCK_GENERATOR) {
+    return 'clock generator';
+  }
+  return clock.startsWith('MCLK') ? 'manual clock' : 'pulse generator';
 }
 
 /**

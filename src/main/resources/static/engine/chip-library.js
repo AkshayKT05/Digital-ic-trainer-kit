@@ -23,6 +23,8 @@ import { IC7474 } from './chips/ic7474.js';
 import { IC7476 } from './chips/ic7476.js';
 import { IC7495 } from './chips/ic7495.js';
 import { IC74194 } from './chips/ic74194.js';
+import { IC7490 } from './chips/ic7490.js';
+import { IC7493 } from './chips/ic7493.js';
 
 /**
  * Registry of every IC the simulator knows, keyed by part number ("7408").
@@ -59,6 +61,9 @@ export class ChipLibrary {
     // Shift registers
     library.register(() => new IC7495());
     library.register(() => new IC74194());
+    // Counters
+    library.register(() => new IC7490());
+    library.register(() => new IC7493());
     return library;
   }
 

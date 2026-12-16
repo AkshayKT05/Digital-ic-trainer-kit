@@ -16,7 +16,7 @@
 // =====================================================================
 
 // Bump the version on every release: the 'activate' handler then deletes the old cache.
-const CACHE_NAME = 'seventy4-v1';
+const CACHE_NAME = 'seventy4-v2';
 
 // Every file the app needs. src/test/js/pwa.test.mjs checks that this list matches the
 // files in src/main/resources/static/, so a new file (e.g. a new chip) can't be forgotten.
@@ -55,6 +55,8 @@ const PRECACHE = [
   './engine/chips/ic7476.js',
   './engine/chips/ic7495.js',
   './engine/chips/ic74194.js',
+  './engine/chips/ic7490.js',
+  './engine/chips/ic7493.js',
 ];
 
 // 1. Install: download every file into the cache.
