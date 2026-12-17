@@ -185,10 +185,77 @@ Always double-check against the datasheet. Every IC must have a truth-table unit
 
 ## Session status (2026-12-16)
 - **Live since 2026-12-16:** https://akshaykt05.github.io/Seventy4/ (run 49790118575 on `0158f11`: all tests and the deploy passed). Checked on the live site in headless Chrome: the 23 step-2 browser checks pass, the service worker is active and caches all 34 files. Earlier runs failed only because Pages was not on yet, then because `mvnw` could not download Maven (fixed: the workflow uses `mvn`).
-- **Not committed yet:** auto-save + New board (step 3 item 6), all of step 4 (clock terminals in both engines, 7490/7493 in both engines + tests + vectors, the clock panels, `data-terminal` on LEDs), service worker cache `seventy4-v2`, help text, these notes. `mvnw.cmd test`: 65 pass; `node --test src/test/js/`: 66 pass. Pushing publishes the site.
+- Pushed `b4a3857` (auto-save, clocks, 7490/7493). Its first deploy failed on GitHub's side; the re-run (attempt 2) succeeded. Checked 2026-12-17: all 36 live files are identical to that commit, and auto-save, undo, save/load, the 7493 on CLK, the manual clock, installing and offline use all work on the live site.
+- **LinkedIn launch (2026-12-17):** README.md and `docs/screenshots/` are committed. `docs/linkedin-post.md` (final text, shot list, checklist, GitHub "About" values) stays **local only**, by Akshay's choice: do not commit it. Left for Akshay: record the video, fill in "About", post.
 - **Next task:** step 5: two 7-segment displays (terminals `SEG1.8/4/2/1`, `SEG2.8/4/2/1`, BCD in) and the 7447 BCD-to-7-segment decoder, in both engines with vectors. The 7490 from step 4 can then drive a display.
 - Browser test scripts (scratchpad, not in the repo) find LEDs by `data-terminal` (e.g. `.led[data-terminal="OUT1"]`), and start with "New board" because auto-save restores the previous board.
 - Headless-Chrome check: no `chromium-cli` on this machine. Drive Chrome over the DevTools protocol from PowerShell (`--headless=new --remote-debugging-port=…`, a `ClientWebSocket`, `Runtime.evaluate`, `Page.captureScreenshot`, `Browser.setDownloadBehavior` for downloads). The `python` command points at the Microsoft Store stub and sometimes fails, so don't rely on it.
+
+## LinkedIn launch (task for Claude Code, added 2026-12-17)
+Akshay wants to post Seventy4 on LinkedIn and say openly that it is **vibe coded** (built with Claude Code). **Claude Code prepares everything below. Akshay posts it himself**: never log in to or post on LinkedIn, and never push without asking (every push redeploys the live site).
+
+### Tasks
+1. **Check the facts first.** Count the ICs in `ChipLibrary.standard()` and list the features that are actually live on https://akshaykt05.github.io/Seventy4/. Fix the numbers and feature list in the drafts below to match. Never claim unbuilt features (7-segment display, phone touch UI) as done; they go under "next". As of 2026-12-17 there are 17 ICs (incl. the 7490/7493 counters), and the clock panel (manual clock, pulse generator, clock generator) and auto-save are built.
+0. **Before anything else, make sure the live site is current.** The deploy for `b4a3857` failed (see Session status), so the live site may not have the clocks, counters or auto-save yet. Ask Akshay to re-run the failed job in the Actions tab, or push again, then open the live site and check the new features are there. The post must describe what is actually live.
+2. **README.md** (repo root; there isn't one yet):
+   - Title "Seventy4", a one-line tagline, the live link at the top, a screenshot.
+   - What it is (the lab kit it copies), a feature list, how to use it (pick IC → wire → flip switches), and how to install it as an app (Chrome/Edge "Install"; iPhone Share → Add to Home Screen).
+   - Tech stack, how to run locally (`mvnw.cmd spring-boot:run`) and the tests (`mvnw.cmd test`, `node --test src/test/js/`).
+   - A clear **"Built with AI"** section: vibe coded with Claude Code. Akshay came up with the idea, designed it from the lab kit, decided the features and tested it; Claude Code wrote most of the code. Also say that he's now learning the codebase.
+   - A "Next" list (7-segment display with a 7447 decoder, phone touch UI).
+3. **Screenshots** with headless Chrome (same DevTools method as before), saved in `docs/screenshots/`. Small PNGs, referenced from the README by relative path:
+   - `landscape-half-adder.png`: a half adder (7486 + 7408) wired, with at least one output LED lit.
+   - `portrait.png`: the board in portrait.
+   - `pin-diagram.png`: the pin-diagram panel open.
+4. **Demo video. Akshay records this himself**, because it looks better from a real screen. Write a 30-second shot list in `docs/linkedin-post.md`: open the app, drop in a 7486 and a 7408, wire a half adder, flip the switches, the LEDs light; then (optional) a 7493 on the clock generator counting on the LEDs; rotate to landscape. Record it with Snipping Tool (**Win + Shift + R**).
+5. **`docs/linkedin-post.md`:** the final post text (both versions below, corrected by task 1), the shot list, and a posting checklist:
+   - Attach the video or screenshots.
+   - Paste the text, with the links in the post.
+   - Post on a weekday around 9–11 AM.
+   - Afterwards: Profile → Add section → Projects → Seventy4; pin the post under Featured.
+   - Before posting, open the live link once to make sure it works.
+6. **GitHub repo "About"** (gear icon on the repo page): description "Digital IC Trainer Kit simulator, an installable offline web app", website = the live link, topics `digital-electronics`, `logic-simulator`, `java`, `spring-boot`, `pwa`, `vibe-coding`. There's no `gh` CLI on this machine, so give Akshay these values to paste himself.
+7. Commit the README, screenshots and `docs/linkedin-post.md` only when Akshay says so, after both test suites pass.
+
+### Draft A: story + honest (preferred)
+```
+In our digital design lab, we wire circuits on a Digital IC Trainer Kit: toggle switches, LEDs, ZIF sockets and a bunch of 74xx chips. Outside the lab, there's no way to practise.
+
+So I built one. Meet Seventy4, a Digital IC Trainer Kit simulator that runs in your browser 🔌
+
+What it does:
+• 16 input switches, 16 output LEDs and 4 IC sockets, laid out like the real kit
+• 17 ICs: logic gates, adder, mux/decoders, flip-flops, shift registers and counters
+• Manual clock, pulse generator and an adjustable clock generator
+• Click-to-wire, with warnings for short circuits and unpowered chips
+• Live pin diagrams, save/load, undo, auto-save, portrait and landscape layouts
+• Installable as an app and works fully offline
+
+Full disclosure: this project is vibe coded. I built it with Claude Code, an AI coding assistant. I came up with the idea, designed it from a photo of our lab kit, decided the features and tested it. The AI wrote most of the code: a Java + Spring Boot engine, a JavaScript version for offline use, and tests that check both give the same results.
+
+Now I'm going through the code to understand every part of it. Next up: a 7-segment display and phone support.
+
+Try it here: https://akshaykt05.github.io/Seventy4/
+Code: https://github.com/AkshayKT05/Seventy4
+
+Feedback welcome, especially from anyone who's spent hours debugging a breadboard 😄
+
+#DigitalElectronics #VibeCoding #Java #WebDevelopment #ComputerScience #StudentProject
+```
+
+### Draft B: short
+```
+I vibe coded a Digital IC Trainer Kit. 🔌
+
+Seventy4 is a browser version of the kit we use in our digital design lab: switches, LEDs, clocks, 4 IC sockets and 17 real 74xx chips. Wire up a half adder, a flip-flop or a counter, and watch the LEDs respond. It installs like an app and works offline.
+
+Built with Claude Code (AI-assisted). I handled the idea, the design and the testing; the AI wrote most of the code. Next step: understanding all of it, then a 7-segment display.
+
+▶ Try it: https://akshaykt05.github.io/Seventy4/
+💻 Code: https://github.com/AkshayKT05/Seventy4
+
+#VibeCoding #DigitalElectronics #StudentProject #Java
+```
 
 ## Known issues and gotchas
 - **Apostrophe in the folder path** ("Akshay's stuff") breaks the default "only-script" `mvnw.cmd`. That's why the wrapper is the `bin` type (`mvn -N wrapper:wrapper -Dtype=bin`). Don't regenerate it with the default type.
